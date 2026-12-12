@@ -31,6 +31,7 @@
 #include <esp_netif_ip_addr.h>
 #include "wifi.h"
 #include "config.h"
+#include <esp_mac.h> // MACSTR/MAC2STR (previously pulled in transitively via rom/ets_sys.h on ESP32)
 
 static const char *TAG = "WIFI";
 

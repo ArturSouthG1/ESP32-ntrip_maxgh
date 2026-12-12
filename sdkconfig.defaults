@@ -1,7 +1,8 @@
-# Build timestamp excluded from app description SHA256.
-# This makes builds deterministic: same source = same binary SHA256,
-# so idf.py coredump-info works without needing the exact original ELF.
-CONFIG_APP_EXCLUDE_TIMESTAMP_FROM_IDFVERSION=y
+# Build timestamp excluded from app description (no time/date stamp in the
+# image), so builds are deterministic: same source = same binary SHA256.
+# Note: CONFIG_APP_EXCLUDE_TIMESTAMP_FROM_IDFVERSION does not exist in
+# ESP-IDF v5.4 (only produces an "unknown kconfig symbol" warning).
+# CONFIG_APP_COMPILE_TIME_DATE is not set
 
 # ESP32-C3-WROOM-02 target (idf.py build without set-target builds ESP32-C3).
 CONFIG_IDF_TARGET="esp32c3"
