@@ -6,7 +6,7 @@ Dual NTRIP source station firmware for ESP32. Reads RTCM correction data from a 
 
 Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), modified to add dual NTRIP output, OTA, improved stability, and remote diagnostics.
 
-**Device:** ESP32 (4MB flash), deployed remotely — no serial access in normal operation.
+**Device:** ESP32-C3-WROOM-02 (4MB flash, RISC-V, single core @ 160MHz), deployed remotely — no serial access in normal operation. Target is pinned in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`); `sdkconfig` is generated locally and not committed, ESP32-C3 settings live in `sdkconfig.defaults.esp32c3`.
 **GNSS receiver:** Unicore UM980, connected via UART, outputs RTCM3 corrections.
 
 ---
@@ -90,7 +90,7 @@ www/
 | `ntrip_server_2_task`    | 8192   | 5        | Identical for second caster            |
 | `ntrip_server_2_sl`      | 6144   | 5        | Same as above                          |
 | `wifi_sta_reconnect`     | 4096   | 0        | WiFi reconnect on disconnect           |
-| `reset_button_task`      | 4096   | 0        | GPIO0 long-press factory reset         |
+| `reset_button_task`      | 4096   | 0        | GPIO9 (BOOT) long-press factory reset  |
 | `app_main`               | —      | —        | Becomes heap watchdog loop             |
 
 **Stack size warning:** `log_vprintf()` in `log.c` allocates `char buffer[512]` on the stack on every ESP_LOG* call. Tasks that log must have sufficient stack — minimum 4096 bytes for any task using ESP_LOGX macros. Tasks with multiple log call sites or deeper call stacks need 6144+. The sleep tasks were sized up to 6144 after a confirmed stack overflow crash (core dump 2026-05-14).
@@ -189,4 +189,5 @@ ERROR_ACTION(TAG, sock < 0, goto _error, "Could not connect: %d", errno);
 
 - **Power supply:** Shared USB-C 5V rail between ESP32 and UM980. Known issue: voltage sag during WiFi TX + GNSS reacquisition spikes. Fix: 470µF + 100nF capacitors across 5V rail at UM980 power pins (16V rated).
 - **GNSS receiver:** Unicore UM980 — must be in BASE mode (`MODE BASE` or `MODE BASE <lat> <lon> <alt>`) for RTCM output. Uses `SAVECONFIG` to persist settings.
-- **GPIO0:** Long press (>5s) triggers factory reset (config wipe + restart).
+- **GPIO9 (BOOT):** Long press (>5s) triggers factory reset (config wipe + restart). On ESP32-C3, GPIO9 is the BOOT strapping pin (equivalent of ESP32 GPIO0) — it must be high at reset unless entering download mode.
+- **ESP32-C3 pin constraints:** GPIO12–17 are SPI flash (do not use), GPIO18/19 are native USB, GPIO20/21 are UART0 console (TX21/RX20), GPIO2/8 are strapping pins that must be high at reset. UM980 link is UART1 (TX GPIO1, RX GPIO3); RGB status LED is GPIO4/5/6, RSSI LED GPIO7. ESP32-C3 has only UART0/UART1 and LEDC low-speed mode only — see the `#if defined(CONFIG_IDF_TARGET_ESP32C3)` blocks in `status_led.c`, `main.c`, `config.c`, and the sanitisation in `uart.c`.

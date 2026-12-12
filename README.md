@@ -1,6 +1,6 @@
 # ESP32 NTRIP Duo
 
-Dual NTRIP caster client firmware for ESP32. Reads RTCM3 correction data from a [Unicore UM980](https://en.unicorecomm.com/products/detail/24) GNSS receiver and pushes it simultaneously to two NTRIP casters (e.g. RTK2go and Onocoy).
+Dual NTRIP caster client firmware for ESP32-C3. Reads RTCM3 correction data from a [Unicore UM980](https://en.unicorecomm.com/products/detail/24) GNSS receiver and pushes it simultaneously to two NTRIP casters (e.g. RTK2go and Onocoy).
 
 Added the ability to set and read base coordinates based on the UM980 GNSS receiver.
 
@@ -24,10 +24,12 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 
 | Component | Details |
 |-----------|---------|
-| MCU | ESP32 (4 MB flash), e.g. ESP32-WROOM-32 dev board |
+| MCU | ESP32-C3-WROOM-02 (4 MB flash) |
 | GNSS receiver | Unicore UM980 |
-| UART | TX GPIO1, RX GPIO3 (default) |
-| LED (optional) | GPIO21 Red, GPIO22 Green, GPIO23 Blue (common anode, active low) |
+| UART to UM980 | UART1: TX GPIO1, RX GPIO3 (default, 115200 8N1; only UART0/UART1 exist on ESP32-C3 — no UART2) |
+| Console / logs | UART0: TX GPIO21, RX GPIO20 (also available live at `/log.html`) |
+| LED (optional) | GPIO4 Red, GPIO5 Green, GPIO6 Blue (common anode, active low); RSSI LED GPIO7 |
+| Reset button | GPIO9 (BOOT pin, internal pull-up) — long press > 5 s wipes config |
 
 ![Wiring diagram](docs/wiring.svg)
 
@@ -48,13 +50,15 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 
 > **Important:** always use the matching pair from the same release. Do not OTA-flash the full `flash.bin` — it will fail validation. Do not first-flash with the `ota.bin` alone — it is missing the bootloader and partition table.
 
-The `firmware/` folder in the repository tracks the last manually committed build and may lag behind the latest release.
+Binaries in releases are built for **ESP32-C3** (`target: esp32c3` in CI) and will not run on a classic ESP32 and vice versa. The old ESP32 binaries previously committed in `firmware/` were removed in the ESP32-C3 port — build from source or take the latest release artifacts.
 
 ---
 
 ## Build & Flash
 
-**Requirements:** [ESP-IDF v5.4.x](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32/get-started/)
+**Requirements:** [ESP-IDF v5.4.x](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32c3/get-started/)
+
+The target is pinned to ESP32-C3 in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`), with ESP32-C3-specific settings in `sdkconfig.defaults.esp32c3`. `sdkconfig` itself is generated locally and is no longer committed. If you previously built this project for ESP32, delete the old `sdkconfig` and the `build/` directory before building (the old config has different chip, CPU frequency, dual-core and console settings).
 
 ### Build
 
@@ -63,6 +67,8 @@ python -c "import gzip,pathlib; p=pathlib.Path('www/index.html'); pathlib.Path('
 idf.py build
 idf.py merge-bin -o ESP32-NTRIP-DUO-flash.bin
 ```
+
+Equivalently, `idf.py set-target esp32c3` followed by `idf.py build` also works.
 
 Output files:
 

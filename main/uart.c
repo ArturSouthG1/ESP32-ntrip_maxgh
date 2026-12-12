@@ -17,6 +17,7 @@
 
 #include <driver/uart.h>
 #include <driver/gpio.h>
+#include <soc/soc_caps.h>
 #include <esp_event.h>
 #include <esp_log.h>
 #include <string.h>
@@ -117,10 +118,43 @@ void uart_get_mode_response(bool *received, char *b, size_t b_size,
 
 static void uart_task(void *ctx);
 
+/* Stored NVS values may come from a different chip (e.g. ESP32 GPIO33,
+ * UART2) — never hand an out-of-range pin/port to the driver on ESP32-C3. */
+static int uart_sanitise_port(int port) {
+    if (port < 0 || port >= SOC_UART_NUM) {
+        int fallback = UART_NUM_1;
+#if !defined(CONFIG_IDF_TARGET_ESP32C3)
+        fallback = UART_NUM_0;
+#endif
+        ESP_LOGW(TAG, "UART port %d not present on this target (SOC_UART_NUM=%d), using UART%d",
+                 port, SOC_UART_NUM, fallback);
+        return fallback;
+    }
+    return port;
+}
+
+static int uart_sanitise_pin(int pin, const char *name, int fallback) {
+    if (pin < 0 || pin > SOC_GPIO_IN_RANGE_MAX) {
+        ESP_LOGW(TAG, "%s pin %d not valid on this target (max GPIO%d), using %d",
+                 name, pin, SOC_GPIO_IN_RANGE_MAX, fallback);
+        return fallback;
+    }
+    return pin;
+}
+
+static int uart_flow_pin(int pin, const char *name) {
+    if (pin < 0 || pin > SOC_GPIO_IN_RANGE_MAX) {
+        ESP_LOGW(TAG, "%s pin %d not valid on this target (max GPIO%d), leaving unconnected",
+                 name, pin, SOC_GPIO_IN_RANGE_MAX);
+        return UART_PIN_NO_CHANGE;
+    }
+    return pin;
+}
+
 void uart_init() {
     uart_log_forward = config_get_bool1(CONF_ITEM(KEY_CONFIG_UART_LOG_FORWARD));
 
-    uart_port = config_get_u8(CONF_ITEM(KEY_CONFIG_UART_NUM));
+    uart_port = uart_sanitise_port(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_NUM)));
 
     uart_hw_flowcontrol_t flow_ctrl;
     bool flow_ctrl_rts = config_get_bool1(CONF_ITEM(KEY_CONFIG_UART_FLOW_CTRL_RTS));
@@ -143,12 +177,21 @@ void uart_init() {
             .flow_ctrl = flow_ctrl
     };
     ESP_ERROR_CHECK(uart_param_config(uart_port, &uart_config));
+    /* TX/RX fall back to GPIO1/GPIO3 (valid on ESP32 and ESP32-C3).
+     * RTS/CTS are only connected when their flow-control is enabled;
+     * otherwise pass UART_PIN_NO_CHANGE instead of a stale stored pin. */
+    int rts_pin = flow_ctrl_rts
+            ? uart_flow_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RTS_PIN)), "RTS")
+            : UART_PIN_NO_CHANGE;
+    int cts_pin = flow_ctrl_cts
+            ? uart_flow_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_CTS_PIN)), "CTS")
+            : UART_PIN_NO_CHANGE;
     ESP_ERROR_CHECK(uart_set_pin(
             uart_port,
-            config_get_u8(CONF_ITEM(KEY_CONFIG_UART_TX_PIN)),
-            config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RX_PIN)),
-            config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RTS_PIN)),
-            config_get_u8(CONF_ITEM(KEY_CONFIG_UART_CTS_PIN))
+            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_TX_PIN)), "TX", GPIO_NUM_1),
+            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RX_PIN)), "RX", GPIO_NUM_3),
+            rts_pin,
+            cts_pin
     ));
     ESP_ERROR_CHECK(uart_driver_install(uart_port, UART_BUFFER_SIZE, UART_BUFFER_SIZE, 0, NULL, 0));
 

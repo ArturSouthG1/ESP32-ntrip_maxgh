@@ -2,3 +2,6 @@
 # This makes builds deterministic: same source = same binary SHA256,
 # so idf.py coredump-info works without needing the exact original ELF.
 CONFIG_APP_EXCLUDE_TIMESTAMP_FROM_IDFVERSION=y
+
+# ESP32-C3-WROOM-02 target (idf.py build without set-target builds ESP32-C3).
+CONFIG_IDF_TARGET="esp32c3"

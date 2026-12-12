@@ -9,7 +9,8 @@ on:
       - 'www/**'
       - 'partitions.csv'
       - 'CMakeLists.txt'
-      - 'sdkconfig'
+      - 'sdkconfig.defaults'
+      - 'sdkconfig.defaults.esp32c3'
   pull_request:
     branches: [master]
     paths:
@@ -18,11 +19,12 @@ on:
       - 'www/**'
       - 'partitions.csv'
       - 'CMakeLists.txt'
-      - 'sdkconfig'
+      - 'sdkconfig.defaults'
+      - 'sdkconfig.defaults.esp32c3'
 
 jobs:
   build:
-    name: Build firmware (ESP-IDF v5.4.4)
+    name: Build firmware ESP32-C3 (ESP-IDF v5.4.4)
     runs-on: ubuntu-latest
 
     steps:
@@ -35,7 +37,7 @@ jobs:
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.4.4
-          target: esp32
+          target: esp32c3
           # merge-bin output is a bare filename so esptool (which runs from
           # build/) writes it as build/ESP32-NTRIP-DUO-flash.bin
           command: idf.py build && idf.py merge-bin -o ESP32-NTRIP-DUO-flash.bin

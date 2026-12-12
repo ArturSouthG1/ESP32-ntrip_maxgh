@@ -775,24 +775,22 @@
                                 <div class="col-8">
                                     <label class="d-block">UART controller</label>
                                     <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
+                                        <label class="btn btn-outline-secondary">
+                                            <input type="radio" name="uart_num" value="0"> UART&nbsp;0
+                                        </label>
                                         <label class="btn btn-outline-secondary active">
-                                            <input type="radio" name="uart_num" value="0" checked> UART&nbsp;0
+                                            <input type="radio" name="uart_num" value="1" checked> UART&nbsp;1
                                         </label>
-                                        <label class="btn btn-outline-secondary">
-                                            <input type="radio" name="uart_num" value="1"> UART&nbsp;1
-                                        </label>
-                                        <label class="btn btn-outline-secondary">
-                                            <input type="radio" name="uart_num" value="2"> UART&nbsp;2
-                                        </label>
+                                        <!-- ESP32-C3 has only UART0/UART1 (no UART2) -->
                                     </div>
                                 </div>
                                 <div class="col">
                                     <label>TX pin</label>
-                                    <input type="number" name="uart_tx_pin" class="form-control" placeholder="1" value="1" required>
+                                    <input type="number" name="uart_tx_pin" class="form-control" placeholder="1" value="1" min="0" max="21" required>
                                 </div>
                                 <div class="col">
                                     <label>RX pin</label>
-                                    <input type="number" name="uart_rx_pin" class="form-control" placeholder="3" value="3" required>
+                                    <input type="number" name="uart_rx_pin" class="form-control" placeholder="3" value="3" min="0" max="21" required>
                                 </div>
                             </div>
                             <div class="form-row mb-3">
@@ -852,7 +850,7 @@
                             </div>
                             <div class="form-row">
                                 <div class="col-3">
-                                    <label class="d-block">Log forward  <small class="text-muted" data-toggle="tooltip" title="If enabled, log messages (normally sent to UART1, and visible on the /log.html page) are forwarded to the main UART, primarily for debugging purposes. This setting can interfere with normal communication over UART0.">?</small></label>
+                                    <label class="d-block">Log forward  <small class="text-muted" data-toggle="tooltip" title="If enabled, log messages (normally sent to UART0 console, and visible on the /log.html page) are forwarded to the main UART, primarily for debugging purposes. This setting can interfere with normal communication over UART1.">?</small></label>
                                     <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
                                         <label class="btn btn-outline-warning">
                                             <input type="checkbox" value="1" name="uart_log_fwd"> Print
@@ -872,11 +870,11 @@
                                 </div>
                                 <div class="col">
                                     <label>RTS pin</label>
-                                    <input type="number" name="uart_rts_pin" data-disable-if="input[type='checkbox'][name='uart_fc_rts']" class="form-control" placeholder="22" value="22" required>
+                                    <input type="number" name="uart_rts_pin" data-disable-if="input[type='checkbox'][name='uart_fc_rts']" class="form-control" placeholder="255" value="255" min="0" max="21" required>
                                 </div>
                                 <div class="col">
                                     <label>CTS pin</label>
-                                    <input type="number" name="uart_cts_pin" data-disable-if="input[type='checkbox'][name='uart_fc_cts']" class="form-control" placeholder="19" value="19" required>
+                                    <input type="number" name="uart_cts_pin" data-disable-if="input[type='checkbox'][name='uart_fc_cts']" class="form-control" placeholder="255" value="255" min="0" max="21" required>
                                 </div>
                             </div>
 

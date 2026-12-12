@@ -44,9 +44,17 @@ static const char *TAG = "MAIN";
 
 static char *reset_reason_name(esp_reset_reason_t reason);
 
+/* Factory-reset button: BOOT button pin (ESP32-C3 GPIO9 is the
+ * equivalent of ESP32 GPIO0; must be high at reset unless in download mode). */
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define RESET_BUTTON_GPIO GPIO_NUM_9
+#else
+#define RESET_BUTTON_GPIO GPIO_NUM_0
+#endif
+
 static void reset_button_task() {
-    QueueHandle_t button_queue = button_init(PIN_BIT(GPIO_NUM_0));
-    gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
+    QueueHandle_t button_queue = button_init(PIN_BIT(RESET_BUTTON_GPIO));
+    gpio_set_pull_mode(RESET_BUTTON_GPIO, GPIO_PULLUP_ONLY);
     while (true) {
         button_event_t button_ev;
         if (xQueueReceive(button_queue, &button_ev, 1000 / portTICK_PERIOD_MS)) {
@@ -102,7 +110,7 @@ void app_main()
     uart_nmea("$PESP,INIT,START,%s,%s", app_desc->version, reset_reason_name(reset_reason));
 
     ESP_LOGI(TAG, "╔══════════════════════════════════════════════╗");
-    ESP_LOGI(TAG, "║ ESP32 XBee %-33s "                          "║", app_desc->version);
+    ESP_LOGI(TAG, "║ ESP32 NTRIP Duo %-28s "                      "║", app_desc->version);
     ESP_LOGI(TAG, "╠══════════════════════════════════════════════╣");
     ESP_LOGI(TAG, "║ Compiled: %8s %-25s "                       "║", app_desc->time, app_desc->date);
     ESP_LOGI(TAG, "║ ELF SHA256: %-32s "                         "║", elf_buffer);

@@ -165,10 +165,19 @@ const config_item_t CONFIG_ITEMS[] = {
         },
 
         // UART
+        // ESP32-C3 has only UART0/UART1: UART0 is the console/log port
+        // (GPIO21 TX / GPIO20 RX), so the GNSS (UM980) link uses UART1.
+        // TX=GPIO1, RX=GPIO3 are valid on both ESP32 and ESP32-C3.
+        // RTS/CTS default to 255 = UART_PIN_NO_CHANGE on ESP32-C3
+        // (there is no GPIO33; uart.c also sanitises stored values).
         {
                 .key = KEY_CONFIG_UART_NUM,
                 .type = CONFIG_ITEM_TYPE_UINT8,
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+                .def.uint8 = UART_NUM_1
+#else
                 .def.uint8 = UART_NUM_0
+#endif
         }, {
                 .key = KEY_CONFIG_UART_TX_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
@@ -180,11 +189,19 @@ const config_item_t CONFIG_ITEMS[] = {
         }, {
                 .key = KEY_CONFIG_UART_RTS_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+                .def.uint8 = 255
+#else
                 .def.uint8 = GPIO_NUM_14
+#endif
         }, {
                 .key = KEY_CONFIG_UART_CTS_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+                .def.uint8 = 255
+#else
                 .def.uint8 = GPIO_NUM_33
+#endif
         }, {
                 .key = KEY_CONFIG_UART_BAUD_RATE,
                 .type = CONFIG_ITEM_TYPE_UINT32,

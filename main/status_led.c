@@ -21,23 +21,42 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
-#include "xtensa_api.h"
 #include "freertos/portmacro.h"
 #include "status_led.h"
 #include <sys/queue.h>
 
+/* ESP32-C3 (RISC-V) has no high-speed LEDC mode; the classic ESP32 does. */
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define LEDC_SPEED_MODE LEDC_LOW_SPEED_MODE
+#else
 #define LEDC_SPEED_MODE LEDC_HIGH_SPEED_MODE
+#endif
 
+/* ESP32-C3-WROOM-02 pinout (see README "Hardware").
+ * Avoided: GPIO12-17 (SPI flash), GPIO18/19 (native USB),
+ * GPIO20/21 (UART0 console), GPIO2/8 (strapping, must be high at reset). */
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define STATUS_LED_RED_GPIO GPIO_NUM_4
+#define STATUS_LED_GREEN_GPIO GPIO_NUM_5
+#define STATUS_LED_BLUE_GPIO GPIO_NUM_6
+#else
 #define STATUS_LED_RED_GPIO GPIO_NUM_21
 #define STATUS_LED_GREEN_GPIO GPIO_NUM_22
 #define STATUS_LED_BLUE_GPIO GPIO_NUM_23
+#endif
 #define STATUS_LED_RED_CHANNEL LEDC_CHANNEL_0
 #define STATUS_LED_GREEN_CHANNEL LEDC_CHANNEL_1
 #define STATUS_LED_BLUE_CHANNEL LEDC_CHANNEL_2
 
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define STATUS_LED_RSSI_GPIO GPIO_NUM_7
+#define STATUS_LED_SLEEP_GPIO GPIO_NUM_0
+#define STATUS_LED_ASSOC_GPIO GPIO_NUM_10
+#else
 #define STATUS_LED_RSSI_GPIO GPIO_NUM_18
 #define STATUS_LED_SLEEP_GPIO GPIO_NUM_27
 #define STATUS_LED_ASSOC_GPIO GPIO_NUM_25
+#endif
 #define STATUS_LED_RSSI_CHANNEL LEDC_CHANNEL_3
 #define STATUS_LED_SLEEP_CHANNEL LEDC_CHANNEL_4
 #define STATUS_LED_ASSOC_CHANNEL LEDC_CHANNEL_5
