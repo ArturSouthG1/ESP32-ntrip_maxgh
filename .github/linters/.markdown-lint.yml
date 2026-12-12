@@ -1,0 +1,7 @@
+# markdownlint rules for Super Linter (CI).
+# Super Linter reads config files from .github/linters/ and otherwise falls
+# back to its built-in defaults (line-length 400, inline HTML, table style).
+# Keep this file in sync with .markdownlint.json, which is used by local runs.
+MD013: false # line-length — tables and long links are fine
+MD033: false # inline HTML
+MD060: false # table column style

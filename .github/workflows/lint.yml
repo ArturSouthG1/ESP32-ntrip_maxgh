@@ -32,3 +32,4 @@ jobs:
           # Do NOT mix true and false entries — Super Linter forbids it.
           VALIDATE_YAML: true        # GitHub Actions workflow files
           VALIDATE_MARKDOWN: true    # README.md, CLAUDE.md
+          # markdownlint rules live in .github/linters/.markdown-lint.yml

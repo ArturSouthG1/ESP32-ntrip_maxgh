@@ -56,7 +56,9 @@ Binaries in releases are built for **ESP32-C3** (`target: esp32c3` in CI) and wi
 
 **Requirements:** [ESP-IDF v5.4.x](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32c3/get-started/)
 
-The target is pinned to ESP32-C3 in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`), with ESP32-C3-specific settings in `sdkconfig.defaults.esp32c3`. `sdkconfig` itself is generated locally and is no longer committed. If you previously built this project for ESP32, delete the old `sdkconfig` and the `build/` directory before building (the old config has different chip, CPU frequency, dual-core and console settings).
+The target is pinned to ESP32-C3 in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`), with ESP32-C3-specific settings in `sdkconfig.defaults.esp32c3`. `sdkconfig` itself is generated locally and is no longer committed.
+
+If you previously built this project for ESP32, delete the old `sdkconfig` and the `build/` directory before building (the old config has different chip, CPU frequency, dual-core and console settings).
 
 ### Build
 
