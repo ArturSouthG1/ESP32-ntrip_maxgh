@@ -357,11 +357,11 @@ static esp_err_t ota_page_handler(httpd_req_t *req) {
  * Flash layout this function hard-codes (derived from partitions.csv):
  *   nvs       0x009000  24 KB
  *   phy_init  0x00F000   4 KB
- *   factory   0x010000   1 MB
- *   ota_0     0x110000   1 MB
- *   www       0x210000   1 MB
- *   coredump  0x310000 192 KB
- *   otadata   0x340000   8 KB  ← new
+ *   factory   0x010000 1280 KB
+ *   ota_0     0x150000 1280 KB
+ *   www       0x290000   1 MB
+ *   coredump  0x390000 192 KB
+ *   otadata   0x3C0000   8 KB  ← new
  * -------------------------------------------------------------------------- */
 
 /* Partition table entry — must match esp_partition_info_t in bootloader. */
@@ -391,11 +391,11 @@ static esp_err_t ota_bootstrap_otadata_partition(void)
         /* magic   type  sub  offset      size       label       flags */
         { 0xAA50U, 0x01, 0x02, 0x009000U, 0x006000U, "nvs",      0U },
         { 0xAA50U, 0x01, 0x01, 0x00F000U, 0x001000U, "phy_init", 0U },
-        { 0xAA50U, 0x00, 0x00, 0x010000U, 0x100000U, "factory",  0U },
-        { 0xAA50U, 0x00, 0x10, 0x110000U, 0x100000U, "ota_0",    0U },
-        { 0xAA50U, 0x01, 0x82, 0x210000U, 0x100000U, "www",      0U },
-        { 0xAA50U, 0x01, 0x03, 0x310000U, 0x030000U, "coredump", 0U },
-        { 0xAA50U, 0x01, 0x00, 0x340000U, 0x002000U, "otadata",  0U },
+        { 0xAA50U, 0x00, 0x00, 0x010000U, 0x140000U, "factory",  0U },
+        { 0xAA50U, 0x00, 0x10, 0x150000U, 0x140000U, "ota_0",    0U },
+        { 0xAA50U, 0x01, 0x82, 0x290000U, 0x100000U, "www",      0U },
+        { 0xAA50U, 0x01, 0x03, 0x390000U, 0x030000U, "coredump", 0U },
+        { 0xAA50U, 0x01, 0x00, 0x3C0000U, 0x002000U, "otadata",  0U },
     };
     const size_t entries_size = sizeof(pt_entries);   /* 7 * 32 = 224 bytes */
 
@@ -433,7 +433,7 @@ static esp_err_t ota_bootstrap_otadata_partition(void)
 
     /* ---- 2. Initialise otadata: slot 0 = seq 1 → ota_0 ------------------ */
 
-    /* otadata sector: 8 KB at flash offset 0x340000.
+    /* otadata sector: 8 KB at flash offset 0x3C0000.
      * Two slots of 4 KB each.  Slot 0 at offset 0, slot 1 at offset 0x1000.
      * seq=1 → (1-1) % 1 = 0 → ota_0.
      * ota_state = 0xFFFFFFFF (UNDEFINED) is what esp_ota_set_boot_partition()
@@ -449,8 +449,8 @@ static esp_err_t ota_bootstrap_otadata_partition(void)
     slot0->crc = esp_rom_crc32_le(0xFFFFFFFFU, (const uint8_t *)slot0,
                           (uint32_t)((uint8_t *)&slot0->crc - (uint8_t *)slot0));
 
-    err = esp_flash_erase_region(NULL, 0x340000U, 0x2000U);
-    if (err == ESP_OK) err = esp_flash_write(NULL, otd_buf, 0x340000U, 0x2000U);
+    err = esp_flash_erase_region(NULL, 0x3C0000U, 0x2000U);
+    if (err == ESP_OK) err = esp_flash_write(NULL, otd_buf, 0x3C0000U, 0x2000U);
     free(otd_buf);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OTA bootstrap: otadata write failed: %s", esp_err_to_name(err));

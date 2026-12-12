@@ -36,8 +36,8 @@ OTA updates (normal workflow after initial flash):
 |-----------|------|-------|------------------------------|
 | nvs       | data | 24K   | Config storage (NVS)         |
 | phy_init  | data | 4K    |                              |
-| factory   | app  | 1M    | Primary firmware             |
-| ota_0     | app  | 1M    | OTA target partition         |
+| factory   | app  | 1280K | Primary firmware             |
+| ota_0     | app  | 1280K | OTA target partition         |
 | www       | data | 1M    | SPIFFS web files             |
 | coredump  | data | 192K  | Panic core dump storage      |
 | otadata   | data | 8K    | OTA boot partition selector  |

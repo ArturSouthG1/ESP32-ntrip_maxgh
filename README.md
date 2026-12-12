@@ -102,8 +102,8 @@ Go to `http://<device-ip>/ota` and upload `build\esp32-xbee.bin`.
 | Partition | Size | Description |
 |-----------|------|-------------|
 | nvs | 24 KB | Configuration (WiFi, NTRIP credentials) |
-| factory | 1 MB | Primary firmware |
-| ota_0 | 1 MB | OTA update target |
+| factory | 1280 KB | Primary firmware |
+| ota_0 | 1280 KB | OTA update target |
 | www | 1 MB | Web UI files (SPIFFS) |
 | coredump | 192 KB | Crash core dump storage |
 | otadata | 8 KB | OTA boot partition selector |

@@ -2,8 +2,8 @@
 # Note: if you change the phy_init or app partition offset, make sure to change the offset in Kconfig.projbuild
 nvs,      data, nvs,     ,        0x6000,
 phy_init, data, phy,     ,        0x1000,
-factory,  app,  factory, ,        1M,
-ota_0,    app,  ota_0,   ,        1M,
+factory,  app,  factory, ,        1280K,
+ota_0,    app,  ota_0,   ,        1280K,
 www,      data, spiffs,  ,        1M,
 coredump, data, coredump,,        192k,
 otadata,  data, ota,     ,        0x2000,
