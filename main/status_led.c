@@ -25,8 +25,8 @@
 #include "status_led.h"
 #include <sys/queue.h>
 
-/* ESP32-C3 (RISC-V) has no high-speed LEDC mode; the classic ESP32 does. */
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+/* ESP32-C3/C6 (RISC-V) have no high-speed LEDC mode; the classic ESP32 does. */
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 #define LEDC_SPEED_MODE LEDC_LOW_SPEED_MODE
 #else
 #define LEDC_SPEED_MODE LEDC_HIGH_SPEED_MODE
@@ -35,7 +35,13 @@
 /* ESP32-C3-WROOM-02 pinout (see README "Hardware").
  * Avoided: GPIO12-17 (SPI flash), GPIO18/19 (native USB),
  * GPIO20/21 (UART0 console), GPIO2/8 (strapping, must be high at reset). */
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+/* XIAO ESP32-C6 has a single user LED on GPIO15 (active low), no RGB LED.
+ * GPIO3/14 are reserved for the RF antenna switch. */
+#define STATUS_LED_RED_GPIO GPIO_NUM_15
+#define STATUS_LED_GREEN_GPIO GPIO_NUM_15
+#define STATUS_LED_BLUE_GPIO GPIO_NUM_15
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
 #define STATUS_LED_RED_GPIO GPIO_NUM_4
 #define STATUS_LED_GREEN_GPIO GPIO_NUM_5
 #define STATUS_LED_BLUE_GPIO GPIO_NUM_6
@@ -48,6 +54,7 @@
 #define STATUS_LED_GREEN_CHANNEL LEDC_CHANNEL_1
 #define STATUS_LED_BLUE_CHANNEL LEDC_CHANNEL_2
 
+#if !defined(CONFIG_IDF_TARGET_ESP32C6)
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 #define STATUS_LED_RSSI_GPIO GPIO_NUM_7
 #define STATUS_LED_SLEEP_GPIO GPIO_NUM_0
@@ -60,6 +67,7 @@
 #define STATUS_LED_RSSI_CHANNEL LEDC_CHANNEL_3
 #define STATUS_LED_SLEEP_CHANNEL LEDC_CHANNEL_4
 #define STATUS_LED_ASSOC_CHANNEL LEDC_CHANNEL_5
+#endif
 
 #define STATUS_LED_FREQ 1000
 
@@ -116,15 +124,32 @@ static void status_led_channel_set(ledc_channel_t channel, uint8_t value) {
     ledc_update_duty(LEDC_SPEED_MODE, channel);
 }
 
+static void status_led_channel_fade(ledc_channel_t channel, uint8_t value, int max_fade_time_ms) {
+    ledc_set_fade_with_time(LEDC_SPEED_MODE, channel, value, max_fade_time_ms);
+    ledc_fade_start(LEDC_SPEED_MODE, channel, LEDC_FADE_NO_WAIT);
+}
+
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+/* Single common-anode LED: drive brightness from the brightest RGB component. */
+static uint8_t status_led_single_duty(uint8_t red, uint8_t green, uint8_t blue) {
+    uint8_t brightness = red;
+    if (green > brightness) brightness = green;
+    if (blue > brightness) brightness = blue;
+    return (uint8_t) (0xFF - brightness);
+}
+
+static void status_led_set(uint8_t red, uint8_t green, uint8_t blue) {
+    status_led_channel_set(STATUS_LED_RED_CHANNEL, status_led_single_duty(red, green, blue));
+}
+
+static void status_led_fade(uint8_t red, uint8_t green, uint8_t blue, int max_fade_time_ms) {
+    status_led_channel_fade(STATUS_LED_RED_CHANNEL, status_led_single_duty(red, green, blue), max_fade_time_ms);
+}
+#else
 static void status_led_set(uint8_t red, uint8_t green, uint8_t blue) {
     status_led_channel_set(STATUS_LED_RED_CHANNEL, 0xFF - red);
     status_led_channel_set(STATUS_LED_GREEN_CHANNEL, 0xFF - green);
     status_led_channel_set(STATUS_LED_BLUE_CHANNEL, 0xFF - blue);
-}
-
-static void status_led_channel_fade(ledc_channel_t channel, uint8_t value, int max_fade_time_ms) {
-    ledc_set_fade_with_time(LEDC_SPEED_MODE, channel, value, max_fade_time_ms);
-    ledc_fade_start(LEDC_SPEED_MODE, channel, LEDC_FADE_NO_WAIT);
 }
 
 static void status_led_fade(uint8_t red, uint8_t green, uint8_t blue, int max_fade_time_ms) {
@@ -132,6 +157,7 @@ static void status_led_fade(uint8_t red, uint8_t green, uint8_t blue, int max_fa
     status_led_channel_fade(STATUS_LED_GREEN_CHANNEL, 0xFF - green, max_fade_time_ms);
     status_led_channel_fade(STATUS_LED_BLUE_CHANNEL, 0xFF - blue, max_fade_time_ms);
 }
+#endif
 
 static void status_led_show(status_led_handle_t color) {
     if (color->flashing_mode == STATUS_LED_STATIC) {
@@ -201,6 +227,7 @@ void status_led_init() {
     ledc_config.gpio_num = STATUS_LED_RED_GPIO;
     ledc_channel_config(&ledc_config);
 
+#if !defined(CONFIG_IDF_TARGET_ESP32C6)
     ledc_config.channel = STATUS_LED_GREEN_CHANNEL;
     ledc_config.gpio_num = STATUS_LED_GREEN_GPIO;
     ledc_channel_config(&ledc_config);
@@ -221,12 +248,27 @@ void status_led_init() {
     ledc_config.channel = STATUS_LED_ASSOC_CHANNEL;
     ledc_config.gpio_num = STATUS_LED_ASSOC_GPIO;
     ledc_channel_config(&ledc_config);
+#endif
 
     ledc_fade_func_install(0);
 
     xTaskCreate(status_led_task, "status_led", 2048, NULL, TASK_PRIORITY_STATUS_LED, &led_task);
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+/* No external RSSI/sleep/assoc LEDs on XIAO ESP32-C6. */
+void rssi_led_set(uint8_t value) { (void) value; }
+
+void rssi_led_fade(uint8_t value, int max_fade_time_ms) { (void) value; (void) max_fade_time_ms; }
+
+void assoc_led_set(uint8_t value) { (void) value; }
+
+void assoc_led_fade(uint8_t value, int max_fade_time_ms) { (void) value; (void) max_fade_time_ms; }
+
+void sleep_led_set(uint8_t value) { (void) value; }
+
+void sleep_led_fade(uint8_t value, int max_fade_time_ms) { (void) value; (void) max_fade_time_ms; }
+#else
 void rssi_led_set(uint8_t value) {
     status_led_channel_set(STATUS_LED_RSSI_CHANNEL, value);
 }
@@ -250,3 +292,4 @@ void sleep_led_set(uint8_t value) {
 void sleep_led_fade(uint8_t value, int max_fade_time_ms) {
     status_led_channel_fade(STATUS_LED_SLEEP_CHANNEL, 0xFF - value, max_fade_time_ms);
 }
+#endif

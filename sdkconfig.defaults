@@ -4,5 +4,5 @@
 # ESP-IDF v5.4 (only produces an "unknown kconfig symbol" warning).
 # CONFIG_APP_COMPILE_TIME_DATE is not set
 
-# ESP32-C3-WROOM-02 target (idf.py build without set-target builds ESP32-C3).
-CONFIG_IDF_TARGET="esp32c3"
+# Seeed Studio XIAO ESP32-C6 target (idf.py build without set-target builds ESP32-C6).
+CONFIG_IDF_TARGET="esp32c6"

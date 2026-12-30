@@ -120,11 +120,11 @@ void uart_get_mode_response(bool *received, char *b, size_t b_size,
 static void uart_task(void *ctx);
 
 /* Stored NVS values may come from a different chip (e.g. ESP32 GPIO33,
- * UART2) — never hand an out-of-range pin/port to the driver on ESP32-C3. */
+ * UART2) — never hand an out-of-range pin/port to the driver on ESP32-C3/C6. */
 static int uart_sanitise_port(int port) {
     if (port < 0 || port >= SOC_UART_NUM) {
         int fallback = UART_NUM_1;
-#if !defined(CONFIG_IDF_TARGET_ESP32C3)
+#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
         fallback = UART_NUM_0;
 #endif
         ESP_LOGW(TAG, "UART port %d not present on this target (SOC_UART_NUM=%d), using UART%d",
@@ -178,9 +178,17 @@ void uart_init() {
             .flow_ctrl = flow_ctrl
     };
     ESP_ERROR_CHECK(uart_param_config(uart_port, &uart_config));
-    /* TX/RX fall back to GPIO1/GPIO3 (valid on ESP32 and ESP32-C3).
+    /* TX/RX fall back to board defaults: GPIO1/GPIO3 on ESP32/C3,
+     * GPIO16/GPIO17 (D6/TX, D7/RX) on XIAO ESP32-C6.
      * RTS/CTS are only connected when their flow-control is enabled;
      * otherwise pass UART_PIN_NO_CHANGE instead of a stale stored pin. */
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+    const int default_tx_pin = GPIO_NUM_16;
+    const int default_rx_pin = GPIO_NUM_17;
+#else
+    const int default_tx_pin = GPIO_NUM_1;
+    const int default_rx_pin = GPIO_NUM_3;
+#endif
     int rts_pin = flow_ctrl_rts
             ? uart_flow_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RTS_PIN)), "RTS")
             : UART_PIN_NO_CHANGE;
@@ -189,8 +197,8 @@ void uart_init() {
             : UART_PIN_NO_CHANGE;
     ESP_ERROR_CHECK(uart_set_pin(
             uart_port,
-            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_TX_PIN)), "TX", GPIO_NUM_1),
-            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RX_PIN)), "RX", GPIO_NUM_3),
+            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_TX_PIN)), "TX", default_tx_pin),
+            uart_sanitise_pin(config_get_u8(CONF_ITEM(KEY_CONFIG_UART_RX_PIN)), "RX", default_rx_pin),
             rts_pin,
             cts_pin
     ));

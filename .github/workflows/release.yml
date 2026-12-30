@@ -21,18 +21,18 @@ jobs:
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.4.4
-          target: esp32c3
-          command: idf.py build && idf.py merge-bin -o ESP32-C3-NTRIP-DUO-merged.bin
+          target: esp32c6
+          command: idf.py build && idf.py merge-bin -o ESP32-C6-NTRIP-DUO-merged.bin
 
       - name: Collect firmware artifacts
         run: |
           mkdir -p artifacts
-          cp build/esp32-xbee.bin              artifacts/ESP32-C3-NTRIP-DUO-ota.bin
-          cp build/ESP32-C3-NTRIP-DUO-merged.bin artifacts/
+          cp build/esp32-xbee.bin              artifacts/ESP32-C6-NTRIP-DUO-ota.bin
+          cp build/ESP32-C6-NTRIP-DUO-merged.bin artifacts/
 
       - name: Upload to release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            artifacts/ESP32-C3-NTRIP-DUO-ota.bin
-            artifacts/ESP32-C3-NTRIP-DUO-merged.bin
+            artifacts/ESP32-C6-NTRIP-DUO-ota.bin
+            artifacts/ESP32-C6-NTRIP-DUO-merged.bin

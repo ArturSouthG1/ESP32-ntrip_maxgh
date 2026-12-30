@@ -165,15 +165,16 @@ const config_item_t CONFIG_ITEMS[] = {
         },
 
         // UART
-        // ESP32-C3 has only UART0/UART1: UART0 is the console/log port
-        // (GPIO21 TX / GPIO20 RX), so the GNSS (UM980) link uses UART1.
-        // TX=GPIO1, RX=GPIO3 are valid on both ESP32 and ESP32-C3.
-        // RTS/CTS default to 255 = UART_PIN_NO_CHANGE on ESP32-C3
-        // (there is no GPIO33; uart.c also sanitises stored values).
+        // ESP32-C3/C6 have UART0/UART1, and the GNSS (UM980) link uses UART1.
+        // C3: UART0 console is GPIO21 TX / GPIO20 RX; GNSS uses GPIO1 TX / GPIO3 RX.
+        // C6 (XIAO ESP32-C6): console is USB Serial/JTAG; GNSS uses D6/TX GPIO16
+        // and D7/RX GPIO17.
+        // RTS/CTS default to 255 = UART_PIN_NO_CHANGE on ESP32-C3/C6
+        // (uart.c also sanitises stored values).
         {
                 .key = KEY_CONFIG_UART_NUM,
                 .type = CONFIG_ITEM_TYPE_UINT8,
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
                 .def.uint8 = UART_NUM_1
 #else
                 .def.uint8 = UART_NUM_0
@@ -181,15 +182,23 @@ const config_item_t CONFIG_ITEMS[] = {
         }, {
                 .key = KEY_CONFIG_UART_TX_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+                .def.uint8 = GPIO_NUM_16
+#else
                 .def.uint8 = GPIO_NUM_1
+#endif
         }, {
                 .key = KEY_CONFIG_UART_RX_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+                .def.uint8 = GPIO_NUM_17
+#else
                 .def.uint8 = GPIO_NUM_3
+#endif
         }, {
                 .key = KEY_CONFIG_UART_RTS_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
                 .def.uint8 = 255
 #else
                 .def.uint8 = GPIO_NUM_14
@@ -197,7 +206,7 @@ const config_item_t CONFIG_ITEMS[] = {
         }, {
                 .key = KEY_CONFIG_UART_CTS_PIN,
                 .type = CONFIG_ITEM_TYPE_UINT8,
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
                 .def.uint8 = 255
 #else
                 .def.uint8 = GPIO_NUM_33

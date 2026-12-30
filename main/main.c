@@ -31,6 +31,7 @@
 #include "esp_log.h"
 #include "driver/uart.h"
 #include "driver/ledc.h"
+#include "driver/gpio.h"
 #include "button.h"
 
 #include "config.h"
@@ -44,12 +45,29 @@ static const char *TAG = "MAIN";
 
 static char *reset_reason_name(esp_reset_reason_t reason);
 
-/* Factory-reset button: BOOT button pin (ESP32-C3 GPIO9 is the
+/* Factory-reset button: BOOT button pin (ESP32-C3/C6 GPIO9 is the
  * equivalent of ESP32 GPIO0; must be high at reset unless in download mode). */
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 #define RESET_BUTTON_GPIO GPIO_NUM_9
 #else
 #define RESET_BUTTON_GPIO GPIO_NUM_0
+#endif
+
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+/* XIAO ESP32-C6 RF switch: GPIO3 powers the switch (low = enabled),
+ * GPIO14 selects the antenna (low = onboard ceramic, high = U.FL). */
+static void rf_switch_init(void) {
+    gpio_config_t io_conf = {
+        .pin_bit_mask = (1ULL << GPIO_NUM_3) | (1ULL << GPIO_NUM_14),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&io_conf);
+    gpio_set_level(GPIO_NUM_3, 0);
+    gpio_set_level(GPIO_NUM_14, 0);
+}
 #endif
 
 static void reset_button_task() {
@@ -81,6 +99,9 @@ static void mode_query_task(void *ctx) {
 
 void app_main()
 {
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+    rf_switch_init();
+#endif
     status_led_init();
     status_led_handle_t status_led = status_led_add(0xFFFFFF33, STATUS_LED_FADE, 250, 2500, 0);
 

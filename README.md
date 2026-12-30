@@ -1,6 +1,6 @@
-# ESP32 NTRIP Duo
+# ESP32 NTRIP Duo (ESP32-C6)
 
-Dual NTRIP caster client firmware for ESP32-C3. Reads RTCM3 correction data from a [Unicore UM980](https://en.unicorecomm.com/products/detail/24) GNSS receiver and pushes it simultaneously to two NTRIP casters (e.g. RTK2go and Onocoy).
+Dual NTRIP caster client firmware for Seeed Studio XIAO ESP32-C6. Reads RTCM3 correction data from a [Unicore UM980](https://en.unicorecomm.com/products/detail/24) GNSS receiver and pushes it simultaneously to two NTRIP casters (e.g. RTK2go and Onocoy).
 
 Added the ability to set and read base coordinates based on the UM980 GNSS receiver.
 
@@ -24,12 +24,13 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 
 | Component | Details |
 |-----------|---------|
-| MCU | ESP32-C3-WROOM-02 (4 MB flash) |
+| MCU | Seeed Studio XIAO ESP32-C6 (ESP32-C6, 4 MB flash) |
 | GNSS receiver | Unicore UM980 |
-| UART to UM980 | UART1: TX GPIO1, RX GPIO3 (default, 115200 8N1; only UART0/UART1 exist on ESP32-C3 — no UART2) |
-| Console / logs | UART0: TX GPIO21, RX GPIO20 (also available live at `/log.html`) |
-| LED (optional) | GPIO4 Red, GPIO5 Green, GPIO6 Blue (common anode, active low); RSSI LED GPIO7 |
+| UART to UM980 | UART1: TX GPIO16 (D6/TX), RX GPIO17 (D7/RX), 115200 8N1 |
+| Console / logs | USB Serial/JTAG via USB-C (GPIO12/13); also available live at `/log.html` |
+| LED | Onboard user LED GPIO15 (single colour, active low) |
 | Reset button | GPIO9 (BOOT pin, internal pull-up) — long press > 5 s wipes config |
+| Antenna | Onboard ceramic by default; RF switch GPIO3 (power, low) and GPIO14 (low = ceramic, high = external U.FL) are reserved |
 
 ![Wiring diagram](docs/wiring.svg)
 
@@ -43,45 +44,45 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 
 | File | Use for |
 |------|---------|
-| `ESP32-C3-NTRIP-DUO-merged.bin` | **First-time flash (ESP32-C3 only)** — full 4 MB image (bootloader + partition table + firmware + web UI + otadata). Flash at address `0x0` with ESPHome web flasher or `esptool.py`. |
-| `ESP32-C3-NTRIP-DUO-ota.bin` | **OTA updates** — app binary only. Upload at `http://<device-ip>/ota` after the first flash. |
+| `ESP32-C6-NTRIP-DUO-merged.bin` | **First-time flash (ESP32-C6 only)** — full 4 MB image (bootloader + partition table + firmware + web UI + otadata). Flash at address `0x0` with ESPHome web flasher or `esptool.py`. |
+| `ESP32-C6-NTRIP-DUO-ota.bin` | **OTA updates** — app binary only. Upload at `http://<device-ip>/ota` after the first flash. |
 
 > **Important:** always use the matching pair from the same release. Do not OTA-flash the full `merged.bin` — it will fail validation. Do not first-flash with the `ota.bin` alone — it is missing the bootloader and partition table. Flashing `merged.bin` also overwrites NVS, so WiFi/NTRIP settings must be configured again.
 
-Binaries in releases are built for **ESP32-C3** (`target: esp32c3` in CI) and will not run on a classic ESP32 and vice versa. The old ESP32 binaries previously committed in `firmware/` were removed in the ESP32-C3 port — build from source or take the latest release artifacts.
+Binaries in releases are built for **ESP32-C6** (`target: esp32c6` in CI) and will not run on ESP32-C3 or a classic ESP32. The old binaries previously committed in `firmware/` were removed in the ESP32-C3/C6 ports — build from source or take the latest release artifacts. ESP32-C3 support remains in the `master` branch; this branch targets ESP32-C6 only.
 
 ---
 
 ## Build & Flash
 
-**Requirements:** [ESP-IDF v5.4.x](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32c3/get-started/)
+**Requirements:** [ESP-IDF v5.4.x](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32c6/get-started/)
 
-The target is pinned to ESP32-C3 in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`), with ESP32-C3-specific settings in `sdkconfig.defaults.esp32c3`. `sdkconfig` itself is generated locally and is no longer committed.
+The target is pinned to ESP32-C6 in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c6"`), with ESP32-C6-specific settings in `sdkconfig.defaults.esp32c6`. `sdkconfig` itself is generated locally and is no longer committed.
 
-If you previously built this project for ESP32, delete the old `sdkconfig` and the `build/` directory before building (the old config has different chip, CPU frequency, dual-core and console settings).
+If you previously built this project for another chip, delete the old `sdkconfig` and the `build/` directory before building (the old config has different chip, CPU frequency and console settings).
 
 ### Build
 
 ```cmd
 python -c "import gzip,pathlib; p=pathlib.Path('www/index.html'); pathlib.Path('www/index.html.gz').write_bytes(gzip.compress(p.read_bytes(), mtime=0))"
 idf.py build
-idf.py merge-bin -o ESP32-C3-NTRIP-DUO-merged.bin
+idf.py merge-bin -o ESP32-C6-NTRIP-DUO-merged.bin
 ```
 
-Equivalently, `idf.py set-target esp32c3` followed by `idf.py build` also works.
+Equivalently, `idf.py set-target esp32c6` followed by `idf.py build` also works.
 
 Output files:
 
 | File | Use for |
 |------|---------|
 | `build\esp32-xbee.bin` | OTA updates via `http://<device-ip>/ota` |
-| `build\ESP32-C3-NTRIP-DUO-merged.bin` | First-time flash of ESP32-C3 via ESPHome web flasher or esptool (address `0x0`) |
+| `build\ESP32-C6-NTRIP-DUO-merged.bin` | First-time flash of ESP32-C6 via ESPHome web flasher or esptool (address `0x0`) |
 
 ### First-time flash — ESPHome Web Flasher (no tools required)
 
 1. Open [https://web.esphome.io](https://web.esphome.io) in Chrome or Edge
-2. Connect the ESP32-C3 via USB, click **Connect**, select the COM port
-3. Click **Install**, select `build\ESP32-C3-NTRIP-DUO-merged.bin`
+2. Connect the XIAO ESP32-C6 via USB-C, click **Connect**, select the COM port
+3. Click **Install**, select `build\ESP32-C6-NTRIP-DUO-merged.bin`
 
 Flashes bootloader + partition table + firmware + web UI in one step.
 
@@ -112,7 +113,7 @@ Go to `http://<device-ip>/ota` and upload `build\esp32-xbee.bin`.
 
 ## First boot
 
-1. Device starts a WiFi hotspot (`ESP32_*`)
+1. Device starts a WiFi hotspot (`ESP_XBee_*`)
 2. Connect and open `http://192.168.4.1`
 3. Enter your WiFi credentials and NTRIP caster details
 4. Save — device restarts and connects

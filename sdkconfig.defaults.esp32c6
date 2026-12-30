@@ -1,0 +1,24 @@
+# Seeed Studio XIAO ESP32-C6 specific defaults (loaded automatically for target esp32c6).
+# To switch target, delete sdkconfig and the build/ directory and run `idf.py build`.
+
+# XIAO ESP32-C6 ships with 4 MB flash.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+# CPU: ESP32-C6 HP core runs at up to 160 MHz.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+
+# Custom partition table (partitions.csv).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Core dumps to the coredump flash partition (used by /core_dump endpoint).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+
+# Console/log output on the built-in USB Serial/JTAG controller (USB-C).
+# UART0 (GPIO16/17) is not used by the console; UART1 on GPIO16/17 is the UM980 link.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+CONFIG_LWIP_LOCAL_HOSTNAME="esp32xbee"

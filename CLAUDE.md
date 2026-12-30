@@ -6,7 +6,7 @@ Dual NTRIP source station firmware for ESP32. Reads RTCM correction data from a 
 
 Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), modified to add dual NTRIP output, OTA, improved stability, and remote diagnostics.
 
-**Device:** ESP32-C3-WROOM-02 (4MB flash, RISC-V, single core @ 160MHz), deployed remotely — no serial access in normal operation. Target is pinned in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c3"`); `sdkconfig` is generated locally and not committed, ESP32-C3 settings live in `sdkconfig.defaults.esp32c3`.
+**Device:** Seeed Studio XIAO ESP32-C6 (ESP32-C6, 4MB flash, RISC-V HP core @ 160MHz), deployed remotely — no serial access in normal operation. Target is pinned in `sdkconfig.defaults` (`CONFIG_IDF_TARGET="esp32c6"`); `sdkconfig` is generated locally and not committed, ESP32-C6 settings live in `sdkconfig.defaults.esp32c6`. (ESP32-C3 support is on `master`; this branch targets ESP32-C6.)
 **GNSS receiver:** Unicore UM980, connected via UART, outputs RTCM3 corrections.
 
 ---
@@ -189,6 +189,5 @@ ERROR_ACTION(TAG, sock < 0, goto _error, "Could not connect: %d", errno);
 
 - **Power supply:** Shared USB-C 5V rail between ESP32 and UM980. Known issue: voltage sag during WiFi TX + GNSS reacquisition spikes. Fix: 470µF + 100nF capacitors across 5V rail at UM980 power pins (16V rated).
 - **GNSS receiver:** Unicore UM980 — must be in BASE mode (`MODE BASE` or `MODE BASE <lat> <lon> <alt>`) for RTCM output. Uses `SAVECONFIG` to persist settings.
-- **GPIO9 (BOOT):** Long press (>5s) triggers factory reset (config wipe + restart). On ESP32-C3, GPIO9 is the BOOT strapping pin (equivalent of ESP32 GPIO0) — it must be high at reset unless entering download mode.
-- **ESP32-C3 pin constraints:** GPIO12–17 are SPI flash (do not use),
-  GPIO18/19 are native USB, GPIO20/21 are UART0 console (TX21/RX20), GPIO2/8 are strapping pins that must be high at reset. UM980 link is UART1 (TX GPIO1, RX GPIO3); RGB status LED is GPIO4/5/6, RSSI LED GPIO7. ESP32-C3 has only UART0/UART1 and LEDC low-speed mode only — see the `#if defined(CONFIG_IDF_TARGET_ESP32C3)` blocks in `status_led.c`, `main.c`, `config.c`, and the sanitisation in `uart.c`.
+- **GPIO9 (BOOT):** Long press (>5s) triggers factory reset (config wipe + restart). On ESP32-C3/C6, GPIO9 is the BOOT strapping pin (equivalent of ESP32 GPIO0) — it must be high at reset unless entering download mode.
+- **XIAO ESP32-C6 pin constraints:** Console/logs use USB Serial/JTAG (GPIO12/13) via USB-C. UM980 link is UART1 on D6/TX GPIO16 and D7/RX GPIO17. Onboard user LED is a single active-low LED on GPIO15 (no RGB/external status LEDs; RSSI/sleep/assoc LED calls are no-ops). RF antenna switch uses GPIO3 (power, driven low) and GPIO14 (low = onboard ceramic antenna, high = external U.FL). GPIOs D0/D1/D2 = GPIO0/1/2, D3 = GPIO21, D4/D5 = SDA/SCL GPIO22/23, D8–D10 = GPIO19/20/18; JTAG pins GPIO4–7 are broken out. LEDC is low-speed only — see `CONFIG_IDF_TARGET_ESP32C6` blocks in `status_led.c`, `main.c`, `config.c`, and `uart.c`.
