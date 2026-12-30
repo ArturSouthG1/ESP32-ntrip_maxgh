@@ -259,6 +259,7 @@
 
             var deviceUptimeText = $('footer .uptime');
             var deviceHeapText = $('footer .heap');
+            var deviceSatStatsText = $('footer .sat-stats');
 
             var wifiApStatusText = form.find('.wifi-ap-status');
             var wifiStaStatusText = form.find('.wifi-sta-status');
@@ -304,6 +305,16 @@
 
                     // Heap
                     deviceHeapText.text(Math.round(data.heap.free / data.heap.total * 100) + "% free");
+
+                    // Satellites used in fix (NMEA GSA)
+                    if (data.satellites) {
+                        deviceSatStatsText.text("GPS " + data.satellites.gps +
+                            " / GLO " + data.satellites.glo +
+                            " / BDS " + data.satellites.bds +
+                            " / GAL " + data.satellites.gal);
+                    } else {
+                        deviceSatStatsText.text("n/a");
+                    }
 
                     // Streams
                     streamStatsTexts.each(function() {
@@ -1071,7 +1082,7 @@
     <footer id="footer" class="bg-dark">
         <div class="container">
             <div class="text-center text-light">
-                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span></small>
+                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span> - Sats <span class="sat-stats">loading...</span></small>
             </div>
         </div>
     </footer>
@@ -1230,6 +1241,7 @@
                 'rtcm1125 1',
                 'rtcm1230 10',
                 'gngga com2 10',
+                'gngsa 5',
                 'saveconfig'
             ].join('\r\n');
 

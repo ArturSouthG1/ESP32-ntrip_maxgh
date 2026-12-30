@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <protocol/nmea.h>
 #include <stream_stats.h>
+#include <gnss_stats.h>
 
 #include "uart.h"
 #include "config.h"
@@ -220,6 +221,7 @@ static void uart_task(void *ctx) {
             if (ch == '\n') {
                 response_line[response_line_len] = '\0';
                 mode_response_process_line(response_line);
+                gnss_stats_process_line(response_line);
                 response_line_len = 0;
             } else if (response_line_len < sizeof(response_line) - 1) {
                 response_line[response_line_len++] = ch;

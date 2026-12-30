@@ -43,10 +43,10 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 
 | File | Use for |
 |------|---------|
-| `ESP32-NTRIP-DUO-flash.bin` | **First-time flash** — full image (bootloader + partition table + firmware + web UI). Use with ESPHome web flasher or `esptool.py`. |
-| `ESP32-NTRIP-DUO-ota.bin` | **OTA updates** — app binary only. Upload at `http://<device-ip>/ota` after the first flash. |
+| `ESP32-C3-NTRIP-DUO-merged.bin` | **First-time flash (ESP32-C3 only)** — full 4 MB image (bootloader + partition table + firmware + web UI + otadata). Flash at address `0x0` with ESPHome web flasher or `esptool.py`. |
+| `ESP32-C3-NTRIP-DUO-ota.bin` | **OTA updates** — app binary only. Upload at `http://<device-ip>/ota` after the first flash. |
 
-> **Important:** always use the matching pair from the same release. Do not OTA-flash the full `flash.bin` — it will fail validation. Do not first-flash with the `ota.bin` alone — it is missing the bootloader and partition table.
+> **Important:** always use the matching pair from the same release. Do not OTA-flash the full `merged.bin` — it will fail validation. Do not first-flash with the `ota.bin` alone — it is missing the bootloader and partition table. Flashing `merged.bin` also overwrites NVS, so WiFi/NTRIP settings must be configured again.
 
 Binaries in releases are built for **ESP32-C3** (`target: esp32c3` in CI) and will not run on a classic ESP32 and vice versa. The old ESP32 binaries previously committed in `firmware/` were removed in the ESP32-C3 port — build from source or take the latest release artifacts.
 
@@ -65,7 +65,7 @@ If you previously built this project for ESP32, delete the old `sdkconfig` and t
 ```cmd
 python -c "import gzip,pathlib; p=pathlib.Path('www/index.html'); pathlib.Path('www/index.html.gz').write_bytes(gzip.compress(p.read_bytes(), mtime=0))"
 idf.py build
-idf.py merge-bin -o ESP32-NTRIP-DUO-flash.bin
+idf.py merge-bin -o ESP32-C3-NTRIP-DUO-merged.bin
 ```
 
 Equivalently, `idf.py set-target esp32c3` followed by `idf.py build` also works.
@@ -75,13 +75,13 @@ Output files:
 | File | Use for |
 |------|---------|
 | `build\esp32-xbee.bin` | OTA updates via `http://<device-ip>/ota` |
-| `firmware\ESP32-NTRIP-DUO-flash.bin` | First-time flash via ESPHome or esptool |
+| `build\ESP32-C3-NTRIP-DUO-merged.bin` | First-time flash of ESP32-C3 via ESPHome web flasher or esptool (address `0x0`) |
 
 ### First-time flash — ESPHome Web Flasher (no tools required)
 
 1. Open [https://web.esphome.io](https://web.esphome.io) in Chrome or Edge
-2. Connect the ESP32 via USB, click **Connect**, select the COM port
-3. Click **Install**, select `firmware\ESP32-NTRIP-DUO-flash.bin`
+2. Connect the ESP32-C3 via USB, click **Connect**, select the COM port
+3. Click **Install**, select `build\ESP32-C3-NTRIP-DUO-merged.bin`
 
 Flashes bootloader + partition table + firmware + web UI in one step.
 

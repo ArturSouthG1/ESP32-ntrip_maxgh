@@ -1,0 +1,125 @@
+/*
+ * Per-constellation count of satellites used in the fix, parsed from
+ * NMEA GSA sentences ($GNGSA with NMEA 4.11 System ID, or legacy talker
+ * specific $GPGSA/$GLGSA/$GAGSA/$BDGSA/$GBGSA).
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+#include "gnss_stats.h"
+
+static portMUX_TYPE gnss_stats_mux = portMUX_INITIALIZER_UNLOCKED;
+static gnss_sat_counts_t sat_counts = {0};
+
+static int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static bool nmea_checksum_valid(const char *line, const char *star) {
+    if (star == NULL || star < line + 1) return false;
+
+    uint8_t checksum = 0;
+    for (const char *p = line + 1; p < star; p++) {
+        checksum ^= (uint8_t) *p;
+    }
+
+    int hi = hex_digit(star[1]);
+    int lo = hex_digit(star[2]);
+    if (hi < 0 || lo < 0) return false;
+
+    return checksum == (uint8_t) ((hi << 4) | lo);
+}
+
+/* Returns constellation index 0=GPS, 1=GLO, 2=BDS, 3=GAL, or -1 if unknown. */
+static int system_from_id(const char *id) {
+    if (id == NULL || *id == '\0') return -1;
+    switch (*id) {
+        case '1': return 0; // GPS
+        case '2': return 1; // GLONASS
+        case '3': return 3; // Galileo
+        case '4': return 2; // BeiDou
+        default:  return -1;
+    }
+}
+
+static int system_from_talker(char t1, char t2) {
+    if (t1 == 'G' && t2 == 'P') return 0;       // GPS
+    if (t1 == 'G' && t2 == 'L') return 1;       // GLONASS
+    if (t1 == 'G' && t2 == 'A') return 3;       // Galileo
+    if (t1 == 'B' && t2 == 'D') return 2;       // BeiDou
+    if (t1 == 'G' && t2 == 'B') return 2;       // BeiDou (legacy)
+    return -1;
+}
+
+void gnss_stats_process_line(const char *line) {
+    if (line == NULL || line[0] != '$') return;
+    /* Talker (2 chars) + "GSA" + ',' */
+    if (strlen(line) < 7) return;
+    if (line[3] != 'G' || line[4] != 'S' || line[5] != 'A' || line[6] != ',') return;
+
+    const char *star = strchr(line, '*');
+    if (star == NULL) return;
+    if (!nmea_checksum_valid(line, star)) return;
+
+    /* Field indices (comma separated, field 0 is the sentence tag):
+     * 1 mode (M/A), 2 fix type, 3..14 satellite IDs, 15..17 DOP,
+     * 18 System ID (NMEA 4.11 $GNGSA only). */
+    const char *field[20];
+    int field_len[20];
+    int field_count = 0;
+    const char *p = line + 1;
+
+    while (p <= star && field_count < 20) {
+        const char *start = p;
+        while (p < star && *p != ',') p++;
+        field[field_count] = start;
+        field_len[field_count] = (int) (p - start);
+        field_count++;
+        if (p < star && *p == ',') p++;
+        else break;
+    }
+
+    if (field_count <= 14) return;
+
+    /* Count non-empty satellite ID slots (fields 3..14). */
+    int sat_count = 0;
+    for (int i = 3; i <= 14 && i < field_count; i++) {
+        if (field_len[i] > 0) sat_count++;
+    }
+    if (sat_count > 255) sat_count = 255;
+
+    int system = -1;
+    if (field_count > 18 && field_len[18] > 0) {
+        char id[4] = {0};
+        int n = field_len[18] < (int) sizeof(id) - 1 ? field_len[18] : (int) sizeof(id) - 1;
+        memcpy(id, field[18], n);
+        system = system_from_id(id);
+    } else {
+        system = system_from_talker(line[1], line[2]);
+    }
+    if (system < 0) return;
+
+    portENTER_CRITICAL(&gnss_stats_mux);
+    switch (system) {
+        case 0: sat_counts.gps = (uint8_t) sat_count; break;
+        case 1: sat_counts.glo = (uint8_t) sat_count; break;
+        case 2: sat_counts.bds = (uint8_t) sat_count; break;
+        case 3: sat_counts.gal = (uint8_t) sat_count; break;
+        default: break;
+    }
+    portEXIT_CRITICAL(&gnss_stats_mux);
+}
+
+void gnss_stats_get(gnss_sat_counts_t *out) {
+    if (out == NULL) return;
+    portENTER_CRITICAL(&gnss_stats_mux);
+    *out = sat_counts;
+    portEXIT_CRITICAL(&gnss_stats_mux);
+}

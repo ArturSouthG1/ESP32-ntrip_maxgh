@@ -34,6 +34,7 @@
 #include <esp_rom_md5.h>
 #include <esp_wifi_ap_get_sta_list.h>
 #include <stream_stats.h>
+#include <gnss_stats.h>
 #include <esp_rom_crc.h>
 #include <lwip/sockets.h>
 #include <esp_timer.h>
@@ -1050,6 +1051,15 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
         cJSON_AddNumberToObject(rate, "in", values.rate_in);
         cJSON_AddNumberToObject(rate, "out", values.rate_out);
     }
+
+    // Satellites used in fix (from NMEA GSA)
+    gnss_sat_counts_t sat_counts;
+    gnss_stats_get(&sat_counts);
+    cJSON *satellites = cJSON_AddObjectToObject(root, "satellites");
+    cJSON_AddNumberToObject(satellites, "gps", sat_counts.gps);
+    cJSON_AddNumberToObject(satellites, "glo", sat_counts.glo);
+    cJSON_AddNumberToObject(satellites, "bds", sat_counts.bds);
+    cJSON_AddNumberToObject(satellites, "gal", sat_counts.gal);
 
     // Sockets
     cJSON *sockets = cJSON_AddArrayToObject(root, "sockets");

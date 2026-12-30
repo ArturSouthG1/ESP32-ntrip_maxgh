@@ -1,6 +1,7 @@
 idf_component_register(SRCS "main.c"
 		"config.c"
 		"core_dump.c"
+		"gnss_stats.c"
 		"log.c"
 		"interface/ntrip_util.c"
 		"retry.c"
