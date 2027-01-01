@@ -11,14 +11,14 @@ typedef struct {
     uint8_t gal;
 } gnss_sat_counts_t;
 
-/* Parse a single NMEA GSA sentence (e.g. $GNGSA,...) and update the
- * per-constellation counts of satellites used in the fix.
- * Lines that are not valid GSA sentences are ignored. */
+/* Parse a single NMEA sentence and update the per-constellation counts:
+ * GSA ($GNGSA/$GPGSA/...) for GPS/BDS/GAL (and GLO fallback), GLGSV for the
+ * GLONASS count (satellites in view). Other sentences are ignored. */
 void gnss_stats_process_line(const char *line);
 
 /* Feed raw UART bytes from the GNSS receiver. NMEA sentences are extracted
- * from the stream (which also carries binary RTCM frames) and the GSA
- * sentences update the per-constellation satellite counts. */
+ * from the stream (which also carries binary RTCM frames) and update the
+ * per-constellation satellite counts. */
 void gnss_stats_process_bytes(const uint8_t *data, size_t len);
 
 /* Copy the latest per-constellation satellite counts. */
