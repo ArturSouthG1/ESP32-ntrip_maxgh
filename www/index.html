@@ -314,7 +314,7 @@
                         deviceCpuTempText.text('n/a');
                     }
 
-                    // Satellites: GPS/BDS/GAL used in fix (GSA), GLO in view (GLGSV)
+                    // Satellites in view: unique PRNs across all frequencies (GSV)
                     if (data.satellites) {
                         deviceSatStatsText.text("GPS " + data.satellites.gps +
                             " / GLO " + data.satellites.glo +
@@ -1090,7 +1090,7 @@
     <footer id="footer" class="bg-dark">
         <div class="container">
             <div class="text-center text-light">
-                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span> - CPU <span class="cpu-temp">loading...</span> - Sats <span class="sat-stats">loading...</span></small>
+                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span> - CPU <span class="cpu-temp">loading...</span> - Sats <span class="sat-stats" title="Satellites in view (unique PRNs across all frequencies)">loading...</span></small>
             </div>
         </div>
     </footer>
