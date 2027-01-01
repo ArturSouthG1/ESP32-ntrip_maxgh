@@ -9,11 +9,13 @@ menu "Telegram temperature alerts"
 
     config TELEGRAM_CHAT_ID
         string "Telegram chat ID"
-        default ""
+        default "-1001820304920"
         help
-            Target chat or channel ID for sendMessage. If left empty the
-            firmware asks getUpdates for the latest chat that wrote to the
-            bot, so send any message to the bot once.
+            Target chat or channel ID for sendMessage. Default is the alerts
+            channel https://t.me/A09348318chanel (the bot must be an
+            administrator there). If left empty the firmware asks getUpdates
+            for the latest chat that wrote to the bot, so send any message to
+            the bot once.
 
     config TELEGRAM_TEMP_THRESHOLD_C
         int "CPU temperature threshold (C)"
