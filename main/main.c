@@ -40,6 +40,8 @@
 #include "uart.h"
 #include "interface/ntrip.h"
 #include "tasks.h"
+#include "cpu_temp.h"
+#include "telegram_alert.h"
 
 static const char *TAG = "MAIN";
 
@@ -119,6 +121,7 @@ void app_main()
     stream_stats_init();
 
     config_init();
+    cpu_temp_init();
     uart_init();
     xTaskCreate(mode_query_task, "mode_query", 2048, NULL, TASK_PRIORITY_UART, NULL);
 
@@ -168,6 +171,7 @@ void app_main()
 
     web_server_init();
 
+    telegram_alert_init();
 
     ntrip_server_init();
     ntrip_server_2_init();

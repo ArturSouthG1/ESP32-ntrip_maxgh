@@ -1,1 +1,42 @@
-# put here your custom config value
+menu "Telegram temperature alerts"
+
+    config TELEGRAM_BOT_TOKEN
+        string "Telegram bot token"
+        default "7057733780:AAEc5teG6EczpOj8-TD1dTEd1g6j6TxqOV4"
+        help
+            Token issued by @BotFather for the bot that sends CPU
+            over-temperature alerts. Leave empty to disable the alerts.
+
+    config TELEGRAM_CHAT_ID
+        string "Telegram chat ID"
+        default ""
+        help
+            Target chat or channel ID for sendMessage. If left empty the
+            firmware asks getUpdates for the latest chat that wrote to the
+            bot, so send any message to the bot once.
+
+    config TELEGRAM_TEMP_THRESHOLD_C
+        int "CPU temperature threshold (C)"
+        range -10 80
+        default 40
+        help
+            Send a Telegram alert when the on-chip temperature sensor reads
+            above this value (degrees Celsius).
+
+    config TELEGRAM_ALERT_INTERVAL_SEC
+        int "Repeat alert interval while over threshold (s)"
+        range 60 86400
+        default 3600
+        help
+            While the temperature stays above the threshold the alert is
+            repeated every this many seconds (default 3600 = every hour).
+
+    config TELEGRAM_TEMP_POLL_SEC
+        int "Temperature sensor poll period (s)"
+        range 10 3600
+        default 600
+        help
+            How often the temperature sensor is read by the background
+            alert task (default 600 = every 10 minutes).
+
+endmenu

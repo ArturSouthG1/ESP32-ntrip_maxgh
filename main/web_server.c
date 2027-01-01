@@ -39,8 +39,10 @@
 #include <lwip/sockets.h>
 #include <esp_timer.h>
 #include <esp_system.h>
+#include "sdkconfig.h"
 #include "web_server.h"
 #include "uart.h"
+#include "cpu_temp.h"
 
 // Max length a file path can have on storage
 #define FILE_PATH_MAX (ESP_VFS_PATH_MAX + CONFIG_SPIFFS_OBJ_NAME_LEN)
@@ -1126,6 +1128,13 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
             cJSON_AddStringToObject(sta, "ip6", ip);
         }
     }
+
+    // CPU temperature
+    float chip_temp_c = 0.0f;
+    if (cpu_temp_read(&chip_temp_c) == ESP_OK) {
+        cJSON_AddNumberToObject(root, "chip_temp_c", chip_temp_c);
+    }
+    cJSON_AddNumberToObject(root, "chip_temp_threshold_c", CONFIG_TELEGRAM_TEMP_THRESHOLD_C);
 
     return json_response(req, root);
 }
