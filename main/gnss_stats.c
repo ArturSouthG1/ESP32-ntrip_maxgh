@@ -153,12 +153,13 @@ void gnss_stats_process_bytes(const uint8_t *data, size_t len) {
     for (size_t i = 0; i < len; i++) {
         uint8_t byte = data[i];
 
-        /* Start a new sentence on every '$'; this resynchronises after any
+        /* Start a new sentence on every '$' (and '#' for Unicore ASCII
+         * responses, diagnostics only); this resynchronises after any
          * binary RTCM bytes that precede the NMEA sentence. */
-        if (byte == '$') {
+        if (byte == '$' || byte == '#') {
             nmea_collecting = true;
             nmea_line_len = 0;
-            nmea_line[nmea_line_len++] = '$';
+            nmea_line[nmea_line_len++] = (char) byte;
             continue;
         }
 
@@ -166,6 +167,10 @@ void gnss_stats_process_bytes(const uint8_t *data, size_t len) {
 
         if (byte == '\r' || byte == '\n') {
             nmea_line[nmea_line_len] = '\0';
+            if (nmea_line[0] == '#' || strstr(nmea_line, "GSV") != NULL ||
+                strstr(nmea_line, "TXT") != NULL) {
+                ESP_LOGI(TAG, "UART_RAW: %s", nmea_line);
+            }
             gnss_stats_process_line(nmea_line);
             nmea_collecting = false;
             nmea_line_len = 0;
