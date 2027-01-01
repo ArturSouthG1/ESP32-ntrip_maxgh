@@ -15,7 +15,7 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 - **OTA firmware updates** — upload new firmware over WiFi at `http://<device-ip>/ota`
 - **Live log** — stream device logs in real time at `http://<device-ip>/log.html`
 - **Remote diagnostics** - `/status` JSON endpoint (heap, uptime, reset reason, stream stats, CPU temperature), `/core_dump` download
-- **CPU temperature alerts** - temperature shown in the web UI; Telegram message immediately when crossing 50 °C up or down, then every full hour while above 50 °C
+- **CPU temperature** - on-chip temperature sensor shown in the web UI and exposed in `/status` as `chip_temp_c`
 - **Auto-reconnect** — exponential backoff on caster disconnect, WiFi reconnect with watchdog restart
 - **Heap watchdog** — auto-restarts if free heap drops below 20 KB to prevent silent lockups
 
@@ -147,39 +147,3 @@ Analyse a core dump:
 ```cmd
 idf.py coredump-info -c core_dump.bin
 ```
-
----
-
-## Telegram temperature alerts
-
-The on-chip temperature sensor is polled every 10 minutes by the background alert
-task. The CPU temperature is shown in the web UI footer (`CPU 42.3°C`, highlighted
-above the threshold) and exposed in `/status` as `chip_temp_c` (alert threshold in
-`chip_temp_threshold_c`; `/status` reads the sensor on demand while the page is open).
-
-When the CPU temperature rises above 50 °C the firmware sends a message through the
-Telegram Bot API immediately. While the temperature stays above 50 °C another message
-is sent at the start of every full hour (1:00, 2:00, ... MSK). As soon as the
-temperature drops back to or below 50 °C a "normal" message is sent and the cycle is
-reset. A failed delivery (no WiFi yet, Telegram unreachable, clock not yet synced) is
-retried every 15 seconds. After boot a startup message with the current temperature
-is sent once, to confirm that alerts work.
-
-The firmware starts SNTP (`pool.ntp.org`) after Wi-Fi connects because HTTPS to
-`api.telegram.org` is verified against the embedded GoDaddy CA certificates
-(`main/telegram_ca.pem`) and therefore requires a valid system clock. Telegram
-messages are only sent after the clock has synchronised.
-
-Settings live in `idf.py menuconfig` -> **Telegram temperature alerts**:
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `CONFIG_TELEGRAM_BOT_TOKEN` | bot token | Token from @BotFather |
-| `CONFIG_TELEGRAM_CHAT_ID` | `-1001820304920` | Target chat/channel (`https://t.me/A09348318chanel`); empty = auto-detect from the latest message sent to the bot |
-| `CONFIG_TELEGRAM_TEMP_THRESHOLD_C` | 50 | Alert threshold, °C |
-| `CONFIG_TELEGRAM_TEMP_POLL_SEC` | 600 | Sensor poll period, s (10 minutes) |
-| `CONFIG_TELEGRAM_STARTUP_MESSAGE` | y | Send a startup message with the current CPU temperature |
-
-If `CONFIG_TELEGRAM_CHAT_ID` is empty, send any message (e.g. `/start`) to the bot once:
-the firmware resolves the chat ID with `getUpdates` when it first needs to send.
-HTTPS is verified against the CA certificates embedded in `main/telegram_ca.pem`.
