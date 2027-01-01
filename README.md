@@ -14,7 +14,7 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 - **Web UI** — configure WiFi, NTRIP credentials, UART settings from a browser
 - **OTA firmware updates** — upload new firmware over WiFi at `http://<device-ip>/ota`
 - **Live log** — stream device logs in real time at `http://<device-ip>/log.html`
-- **Remote diagnostics** - `/status` JSON endpoint (heap, uptime, reset reason, stream stats, CPU temperature), `/core_dump` download
+- **Remote diagnostics** - `/status` JSON endpoint (heap, uptime, reset reason, stream stats, CPU temperature, satellite counts), `/core_dump` download
 - **CPU temperature alerts** - temperature shown in the web UI; Telegram message when above 40 °C, repeated every hour while hot
 - **Auto-reconnect** — exponential backoff on caster disconnect, WiFi reconnect with watchdog restart
 - **Heap watchdog** — auto-restarts if free heap drops below 20 KB to prevent silent lockups
@@ -128,9 +128,14 @@ Since the device is typically deployed without serial access:
 | URL | Description |
 |-----|-------------|
 | `http://<ip>/log.html` | Live log stream |
-| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature |
+| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature, satellites per constellation |
 | `http://<ip>/core_dump` | Download crash core dump (if available) |
 | `http://<ip>/ota` | OTA firmware update page |
+
+Satellite counts shown in the web UI footer (GPS / GLO / BDS / GAL) are parsed from
+the RTCM 3 MSM messages (107x/108x/109x/112x) in the receiver's UART stream: the
+number of set bits in the 64-bit satellite mask of each MSM header. NMEA GSA is
+not used.
 
 Analyse a core dump:
 
