@@ -43,6 +43,7 @@
 #include "web_server.h"
 #include "uart.h"
 #include "cpu_temp.h"
+#include "cpu_load.h"
 
 // Max length a file path can have on storage
 #define FILE_PATH_MAX (ESP_VFS_PATH_MAX + CONFIG_SPIFFS_OBJ_NAME_LEN)
@@ -1165,6 +1166,12 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
     float chip_temp_c = 0.0f;
     if (cpu_temp_read(&chip_temp_c) == ESP_OK) {
         cJSON_AddNumberToObject(root, "chip_temp_c", chip_temp_c);
+    }
+
+    // CPU load (percent over the last sampling window)
+    uint8_t cpu_load_pct = 0;
+    if (cpu_load_read(&cpu_load_pct) == ESP_OK) {
+        cJSON_AddNumberToObject(root, "cpu_load_pct", cpu_load_pct);
     }
 
     return json_response(req, root);

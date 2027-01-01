@@ -1,6 +1,7 @@
 idf_component_register(SRCS "main.c"
 		"config.c"
 		"core_dump.c"
+		"cpu_load.c"
 		"cpu_temp.c"
 		"gnss_stats.c"
 		"log.c"

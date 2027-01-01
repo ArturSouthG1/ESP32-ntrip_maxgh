@@ -41,6 +41,7 @@
 #include "interface/ntrip.h"
 #include "tasks.h"
 #include "cpu_temp.h"
+#include "cpu_load.h"
 
 static const char *TAG = "MAIN";
 
@@ -125,6 +126,7 @@ void app_main()
 
     config_init();
     cpu_temp_init();
+    cpu_load_init();
     uart_init();
     xTaskCreate(mode_query_task, "mode_query", 2048, NULL, TASK_PRIORITY_UART, NULL);
 
