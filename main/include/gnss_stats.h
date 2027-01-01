@@ -11,10 +11,14 @@ typedef struct {
     uint8_t gal;
 } gnss_sat_counts_t;
 
-/* Feed raw UART bytes from the GNSS receiver. RTCM 3 MSM messages
- * (107x/108x/109x/112x) are detected and the set bits of their 64-bit
- * satellite mask update the per-constellation satellite counts. Text
- * (NMEA) and non-MSM RTCM messages are ignored. */
+/* Parse a single NMEA GSA sentence (e.g. $GNGSA,...) and update the
+ * per-constellation counts of satellites used in the fix.
+ * Lines that are not valid GSA sentences are ignored. */
+void gnss_stats_process_line(const char *line);
+
+/* Feed raw UART bytes from the GNSS receiver. NMEA sentences are extracted
+ * from the stream (which also carries binary RTCM frames) and the GSA
+ * sentences update the per-constellation satellite counts. */
 void gnss_stats_process_bytes(const uint8_t *data, size_t len);
 
 /* Copy the latest per-constellation satellite counts. */
