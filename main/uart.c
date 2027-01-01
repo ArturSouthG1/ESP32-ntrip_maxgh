@@ -223,13 +223,15 @@ static void uart_task(void *ctx) {
             continue;
         }
 
+        /* Satellite counts from RTCM 3 MSM messages in the same byte stream. */
+        gnss_stats_process_bytes(buffer, (size_t) len);
+
         /* Parse complete UART lines independently of read chunk boundaries. */
         for (int32_t i = 0; i < len; i++) {
             char ch = (char) buffer[i];
             if (ch == '\n') {
                 response_line[response_line_len] = '\0';
                 mode_response_process_line(response_line);
-                gnss_stats_process_line(response_line);
                 response_line_len = 0;
             } else if (response_line_len < sizeof(response_line) - 1) {
                 response_line[response_line_len++] = ch;

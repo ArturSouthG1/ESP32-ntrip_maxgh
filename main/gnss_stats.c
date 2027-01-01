@@ -1,120 +1,173 @@
 /*
- * Per-constellation count of satellites used in the fix, parsed from
- * NMEA GSA sentences ($GNGSA with NMEA 4.11 System ID, or legacy talker
- * specific $GPGSA/$GLGSA/$GAGSA/$BDGSA/$GBGSA).
+ * Per-constellation satellite counts parsed from the RTCM 3 MSM stream
+ * output by the GNSS receiver.
+ *
+ * Every MSM message (GPS 1071-1077, GLONASS 1081-1087, Galileo 1091-1097,
+ * BeiDou 1121-1127) carries a 64-bit satellite mask in its header at bit
+ * offset 73 of the RTCM payload. The number of set bits in that mask is the
+ * number of satellites of the constellation in the epoch. Frames are
+ * validated with CRC-24Q before use.
+ *
+ * NMEA GSA is not used: the receiver's own GSA sentences do not reflect the
+ * RTCM MSM satellite set reliably.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <string.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "gnss_stats.h"
 
+#define RTCM_PREAMBLE 0xD3
+#define RTCM_MAX_PAYLOAD 1023
+/* preamble (1) + 6 reserved bits / 10 length bits (2) + payload + CRC (3) */
+#define RTCM_BUF_SIZE (1 + 2 + RTCM_MAX_PAYLOAD + 3)
+/* MSM header: 73 bits before the satellite mask, satellite mask is 64 bits */
+#define MSM_SAT_MASK_BITPOS 73
+#define MSM_SAT_MASK_BITS 64
+#define MSM_HEADER_MIN_BITS (MSM_SAT_MASK_BITPOS + MSM_SAT_MASK_BITS)
+
 static portMUX_TYPE gnss_stats_mux = portMUX_INITIALIZER_UNLOCKED;
 static gnss_sat_counts_t sat_counts = {0};
 
-static int hex_digit(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    return -1;
+/* RTCM frame assembler; only touched from the UART task. */
+static uint8_t rtcm_buf[RTCM_BUF_SIZE];
+static size_t rtcm_len = 0;
+
+static uint32_t crc24q(const uint8_t *data, size_t len) {
+    uint32_t crc = 0;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint32_t) data[i] << 16;
+        for (int bit = 0; bit < 8; bit++) {
+            crc <<= 1;
+            if (crc & 0x1000000u) crc ^= 0x1864CFBu;
+        }
+    }
+    return crc & 0xFFFFFFu;
 }
 
-static bool nmea_checksum_valid(const char *line, const char *star) {
-    if (star == NULL || star < line + 1) return false;
-
-    uint8_t checksum = 0;
-    for (const char *p = line + 1; p < star; p++) {
-        checksum ^= (uint8_t) *p;
+static uint32_t get_bits(const uint8_t *buf, size_t bitpos, int nbits) {
+    uint32_t value = 0;
+    for (int i = 0; i < nbits; i++) {
+        size_t b = bitpos + (size_t) i;
+        value = (value << 1) | ((buf[b >> 3] >> (7 - (b & 7))) & 1u);
     }
-
-    int hi = hex_digit(star[1]);
-    int lo = hex_digit(star[2]);
-    if (hi < 0 || lo < 0) return false;
-
-    return checksum == (uint8_t) ((hi << 4) | lo);
+    return value;
 }
 
-/* Returns constellation index 0=GPS, 1=GLO, 2=BDS, 3=GAL, or -1 if unknown. */
-static int system_from_id(const char *id) {
-    if (id == NULL || *id == '\0') return -1;
-    switch (*id) {
-        case '1': return 0; // GPS
-        case '2': return 1; // GLONASS
-        case '3': return 3; // Galileo
-        case '4': return 2; // BeiDou
-        default:  return -1;
+static int popcount32(uint32_t v) {
+    int n = 0;
+    while (v != 0) {
+        v &= v - 1;
+        n++;
     }
+    return n;
 }
 
-static int system_from_talker(char t1, char t2) {
-    if (t1 == 'G' && t2 == 'P') return 0;       // GPS
-    if (t1 == 'G' && t2 == 'L') return 1;       // GLONASS
-    if (t1 == 'G' && t2 == 'A') return 3;       // Galileo
-    if (t1 == 'B' && t2 == 'D') return 2;       // BeiDou
-    if (t1 == 'G' && t2 == 'B') return 2;       // BeiDou (legacy)
-    return -1;
-}
+static void msm_process(const uint8_t *payload, size_t payload_len) {
+    if (payload_len < 2) return;
 
-void gnss_stats_process_line(const char *line) {
-    if (line == NULL || line[0] != '$') return;
-    /* Talker (2 chars) + "GSA" + ',' */
-    if (strlen(line) < 7) return;
-    if (line[3] != 'G' || line[4] != 'S' || line[5] != 'A' || line[6] != ',') return;
+    unsigned msg_type = ((unsigned) payload[0] << 4) | (payload[1] >> 4);
+    if (msg_type < 1071 || msg_type > 1137) return;
+    /* The payload must cover the MSM header up to the satellite mask. */
+    if (payload_len * 8 < MSM_HEADER_MIN_BITS) return;
 
-    const char *star = strchr(line, '*');
-    if (star == NULL) return;
-    if (!nmea_checksum_valid(line, star)) return;
+    uint32_t hi = get_bits(payload, MSM_SAT_MASK_BITPOS, 32);
+    uint32_t lo = get_bits(payload, MSM_SAT_MASK_BITPOS + 32, 32);
+    int nsat = popcount32(hi) + popcount32(lo);
+    if (nsat > 255) nsat = 255;
 
-    /* Field indices (comma separated, field 0 is the sentence tag):
-     * 1 mode (M/A), 2 fix type, 3..14 satellite IDs, 15..17 DOP,
-     * 18 System ID (NMEA 4.11 $GNGSA only). */
-    const char *field[20];
-    int field_len[20];
-    int field_count = 0;
-    const char *p = line + 1;
-
-    while (p <= star && field_count < 20) {
-        const char *start = p;
-        while (p < star && *p != ',') p++;
-        field[field_count] = start;
-        field_len[field_count] = (int) (p - start);
-        field_count++;
-        if (p < star && *p == ',') p++;
-        else break;
+    int system;
+    switch (msg_type / 10) {
+        case 107: system = 0; break; // GPS
+        case 108: system = 1; break; // GLONASS
+        case 109: system = 3; break; // Galileo
+        case 112: system = 2; break; // BeiDou
+        default: return;             // SBAS (110), QZSS (111), NavIC (113)
     }
-
-    if (field_count <= 14) return;
-
-    /* Count non-empty satellite ID slots (fields 3..14). */
-    int sat_count = 0;
-    for (int i = 3; i <= 14 && i < field_count; i++) {
-        if (field_len[i] > 0) sat_count++;
-    }
-    if (sat_count > 255) sat_count = 255;
-
-    int system = -1;
-    if (field_count > 18 && field_len[18] > 0) {
-        char id[4] = {0};
-        int n = field_len[18] < (int) sizeof(id) - 1 ? field_len[18] : (int) sizeof(id) - 1;
-        memcpy(id, field[18], n);
-        system = system_from_id(id);
-    } else {
-        system = system_from_talker(line[1], line[2]);
-    }
-    if (system < 0) return;
 
     portENTER_CRITICAL(&gnss_stats_mux);
     switch (system) {
-        case 0: sat_counts.gps = (uint8_t) sat_count; break;
-        case 1: sat_counts.glo = (uint8_t) sat_count; break;
-        case 2: sat_counts.bds = (uint8_t) sat_count; break;
-        case 3: sat_counts.gal = (uint8_t) sat_count; break;
+        case 0: sat_counts.gps = (uint8_t) nsat; break;
+        case 1: sat_counts.glo = (uint8_t) nsat; break;
+        case 2: sat_counts.bds = (uint8_t) nsat; break;
+        case 3: sat_counts.gal = (uint8_t) nsat; break;
         default: break;
     }
     portEXIT_CRITICAL(&gnss_stats_mux);
+}
+
+static void rtcm_drop(size_t count) {
+    if (count >= rtcm_len) {
+        rtcm_len = 0;
+        return;
+    }
+    memmove(rtcm_buf, rtcm_buf + count, rtcm_len - count);
+    rtcm_len -= count;
+}
+
+/* Consume as many complete/valid frames from rtcm_buf as possible. */
+static void rtcm_try_parse(void) {
+    while (rtcm_len > 0) {
+        /* Resynchronise on the next 0xD3 preamble. */
+        if (rtcm_buf[0] != RTCM_PREAMBLE) {
+            size_t skip = 1;
+            while (skip < rtcm_len && rtcm_buf[skip] != RTCM_PREAMBLE) skip++;
+            rtcm_drop(skip);
+            continue;
+        }
+
+        /* Need preamble + 2 header bytes to know the payload length. */
+        if (rtcm_len < 3) return;
+
+        /* Six reserved bits after the preamble must be zero. */
+        if ((rtcm_buf[1] & 0xFC) != 0) {
+            rtcm_drop(1);
+            continue;
+        }
+
+        size_t payload_len = (((size_t) rtcm_buf[1] & 0x03) << 8) | rtcm_buf[2];
+        if (payload_len == 0) {
+            rtcm_drop(1);
+            continue;
+        }
+
+        size_t total = 1 + 2 + payload_len + 3;
+        if (total > sizeof(rtcm_buf)) {
+            rtcm_drop(1);
+            continue;
+        }
+        if (rtcm_len < total) return; /* wait for more bytes */
+
+        const uint8_t *payload = rtcm_buf + 3;
+        uint32_t expected_crc = crc24q(rtcm_buf + 1, 2 + payload_len);
+        uint32_t received_crc = ((uint32_t) payload[payload_len] << 16) |
+                                ((uint32_t) payload[payload_len + 1] << 8) |
+                                (uint32_t) payload[payload_len + 2];
+        if (expected_crc == received_crc) {
+            msm_process(payload, payload_len);
+            rtcm_drop(total);
+        } else {
+            /* False preamble: rescan starting from the next byte. */
+            rtcm_drop(1);
+        }
+    }
+}
+
+void gnss_stats_process_bytes(const uint8_t *data, size_t len) {
+    if (data == NULL) return;
+
+    for (size_t i = 0; i < len; i++) {
+        if (rtcm_len >= sizeof(rtcm_buf)) {
+            /* Cannot happen after rtcm_try_parse(), but never overflow. */
+            rtcm_drop(1);
+        }
+        rtcm_buf[rtcm_len++] = data[i];
+        rtcm_try_parse();
+    }
 }
 
 void gnss_stats_get(gnss_sat_counts_t *out) {
