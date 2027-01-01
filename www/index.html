@@ -318,7 +318,7 @@
                         deviceCpuTempText.text('n/a');
                     }
 
-                    // Satellites used in fix (NMEA GSA)
+                    // Satellites: GPS/BDS/GAL used in fix (GSA), GLO in view (GLGSV)
                     if (data.satellites) {
                         deviceSatStatsText.text("GPS " + data.satellites.gps +
                             " / GLO " + data.satellites.glo +
@@ -1254,6 +1254,7 @@
                 'rtcm1230 10',
                 'gngga com2 10',
                 'gngsa 5',
+                'gpgsv com2 1',
                 'saveconfig'
             ].join('\r\n');
 
