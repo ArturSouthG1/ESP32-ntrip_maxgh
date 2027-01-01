@@ -8,7 +8,6 @@ idf_component_register(SRCS "main.c"
 		"retry.c"
 		"status_led.c"
 		"stream_stats.c"
-		"telegram_alert.c"
 		"uart.c"
 		"util.c"
 		"web_server.c"
@@ -18,7 +17,6 @@ idf_component_register(SRCS "main.c"
 
 		"protocol/nmea.c"
         INCLUDE_DIRS "include"
-		REQUIRES esp_netif app_update spi_flash driver esp_wifi nvs_flash espcoredump tcp_transport esp_http_server esp_http_client mbedtls json vfs spiffs lwip button
-		EMBED_TXTFILES "telegram_ca.pem")
+		REQUIRES esp_netif app_update spi_flash driver esp_wifi nvs_flash espcoredump tcp_transport esp_http_server esp_http_client mbedtls json vfs spiffs lwip button)
 
 spiffs_create_partition_image(www ../www FLASH_IN_PROJECT)

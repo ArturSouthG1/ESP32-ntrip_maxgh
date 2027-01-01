@@ -1166,7 +1166,6 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
     if (cpu_temp_read(&chip_temp_c) == ESP_OK) {
         cJSON_AddNumberToObject(root, "chip_temp_c", chip_temp_c);
     }
-    cJSON_AddNumberToObject(root, "chip_temp_threshold_c", CONFIG_TELEGRAM_TEMP_THRESHOLD_C);
 
     return json_response(req, root);
 }

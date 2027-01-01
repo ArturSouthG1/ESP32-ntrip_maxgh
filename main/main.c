@@ -41,7 +41,6 @@
 #include "interface/ntrip.h"
 #include "tasks.h"
 #include "cpu_temp.h"
-#include "telegram_alert.h"
 
 static const char *TAG = "MAIN";
 
@@ -174,8 +173,6 @@ void app_main()
     wifi_init();
 
     web_server_init();
-
-    telegram_alert_init();
 
     ntrip_server_init();
     ntrip_server_2_init();
