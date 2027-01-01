@@ -31,11 +31,12 @@ menu "Telegram temperature alerts"
     config TELEGRAM_TEMP_POLL_SEC
         int "Temperature sensor poll period (s)"
         range 10 3600
-        default 30
+        default 600
         help
             How often the temperature sensor is read by the background
-            alert task (default 30 = every 30 seconds), so threshold crossing
-            alerts are sent promptly. The sensor is read on demand by /status
+            alert task (default 600 = every 10 minutes). While the temperature
+            stays above the threshold the hourly alert is still sent at the
+            top of every full hour. The sensor is read on demand by /status
             as well.
 
     config TELEGRAM_STARTUP_MESSAGE
