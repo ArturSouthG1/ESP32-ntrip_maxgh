@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <esp_timer.h>
+#include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -191,6 +192,10 @@ void gnss_stats_process_line(const char *line) {
     const char *star = strchr(line, '*');
     if (star == NULL) return;
     if (!nmea_checksum_valid(line, star)) return;
+
+    if (line[3] == 'G' && line[4] == 'S' && (line[5] == 'A' || line[5] == 'V')) {
+        ESP_LOGI("GNSS_RAW", "%s", line);
+    }
 
     if (line[3] == 'G' && line[4] == 'S' && line[5] == 'A') {
         process_gsa(line, star);
