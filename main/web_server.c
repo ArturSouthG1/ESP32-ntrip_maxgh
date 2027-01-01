@@ -1054,7 +1054,7 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
         cJSON_AddNumberToObject(rate, "out", values.rate_out);
     }
 
-    // Satellites per constellation (from RTCM MSM satellite masks)
+    // Satellites used in fix (from NMEA GSA)
     gnss_sat_counts_t sat_counts;
     gnss_stats_get(&sat_counts);
     cJSON *satellites = cJSON_AddObjectToObject(root, "satellites");

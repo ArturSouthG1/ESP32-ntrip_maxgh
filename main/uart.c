@@ -223,7 +223,8 @@ static void uart_task(void *ctx) {
             continue;
         }
 
-        /* Satellite counts from RTCM 3 MSM messages in the same byte stream. */
+        /* Satellite counts from NMEA GSA sentences; scan raw bytes because
+         * binary RTCM frames in the same stream contain '\n' and '$'. */
         gnss_stats_process_bytes(buffer, (size_t) len);
 
         /* Parse complete UART lines independently of read chunk boundaries. */
