@@ -147,7 +147,7 @@ idf.py coredump-info -c core_dump.bin
 
 ## Telegram temperature alerts
 
-The on-chip temperature sensor is polled every 30 seconds by the background alert
+The on-chip temperature sensor is polled every 10 minutes by the background alert
 task. The CPU temperature is shown in the web UI footer (`CPU 42.3°C`, highlighted
 above the threshold) and exposed in `/status` as `chip_temp_c` (alert threshold in
 `chip_temp_threshold_c`; `/status` reads the sensor on demand while the page is open).
@@ -171,7 +171,7 @@ Settings live in `idf.py menuconfig` -> **Telegram temperature alerts**:
 | `CONFIG_TELEGRAM_BOT_TOKEN` | bot token | Token from @BotFather |
 | `CONFIG_TELEGRAM_CHAT_ID` | `-1001820304920` | Target chat/channel (`https://t.me/A09348318chanel`); empty = auto-detect from the latest message sent to the bot |
 | `CONFIG_TELEGRAM_TEMP_THRESHOLD_C` | 50 | Alert threshold, °C |
-| `CONFIG_TELEGRAM_TEMP_POLL_SEC` | 30 | Sensor poll period, s |
+| `CONFIG_TELEGRAM_TEMP_POLL_SEC` | 600 | Sensor poll period, s (10 minutes) |
 | `CONFIG_TELEGRAM_STARTUP_MESSAGE` | y | Send a startup message with the current CPU temperature |
 
 If `CONFIG_TELEGRAM_CHAT_ID` is empty, send any message (e.g. `/start`) to the bot once:
