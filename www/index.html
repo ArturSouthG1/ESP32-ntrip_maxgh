@@ -260,6 +260,7 @@
             var deviceUptimeText = $('footer .uptime');
             var deviceHeapText = $('footer .heap');
             var deviceCpuTempText = $('footer .cpu-temp');
+            var deviceCpuLoadText = $('footer .cpu-load');
             var deviceSatStatsText = $('footer .sat-stats');
 
             var wifiApStatusText = form.find('.wifi-ap-status');
@@ -312,6 +313,13 @@
                         deviceCpuTempText.text(data.chip_temp_c.toFixed(1) + '\u00b0C');
                     } else {
                         deviceCpuTempText.text('n/a');
+                    }
+
+                    // CPU load
+                    if (typeof data.cpu_load_pct === 'number') {
+                        deviceCpuLoadText.text(data.cpu_load_pct + '%');
+                    } else {
+                        deviceCpuLoadText.text('n/a');
                     }
 
                     // Satellites in view: unique PRNs across all frequencies (GSV)
@@ -1090,7 +1098,7 @@
     <footer id="footer" class="bg-dark">
         <div class="container">
             <div class="text-center text-light">
-                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span> - CPU <span class="cpu-temp">loading...</span> - Sats <span class="sat-stats" title="Satellites in view (unique PRNs across all frequencies)">loading...</span></small>
+                <small>&copy; </a> 2025 - <a href="https://github.com/incarvr6" class="text-white">GitHub</a> - <a href="https://github.com/incarvr6/esp32-ntrip" class="text-white">Project</a> - Uptime <span class="uptime">loading...</span> - Heap <span class="heap">loading...</span> - CPU <span class="cpu-temp" title="CPU temperature">loading...</span> / <span class="cpu-load" title="CPU load">loading...</span> - Sats <span class="sat-stats" title="Satellites in view (unique PRNs across all frequencies)">loading...</span></small>
             </div>
         </div>
     </footer>
