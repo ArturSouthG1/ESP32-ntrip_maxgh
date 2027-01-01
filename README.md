@@ -16,6 +16,7 @@ Based on [nebkat/esp32-xbee](https://github.com/nebkat/esp32-xbee), heavily modi
 - **Live log** — stream device logs in real time at `http://<device-ip>/log.html`
 - **Remote diagnostics** - `/status` JSON endpoint (heap, uptime, reset reason, stream stats, CPU temperature), `/core_dump` download
 - **CPU temperature** - on-chip temperature sensor shown in the web UI and exposed in `/status` as `chip_temp_c`
+- **CPU load** - idle-time based load percentage shown in the web UI and exposed in `/status` as `cpu_load_pct`
 - **Auto-reconnect** — exponential backoff on caster disconnect, WiFi reconnect with watchdog restart
 - **Heap watchdog** — auto-restarts if free heap drops below 20 KB to prevent silent lockups
 
@@ -128,7 +129,7 @@ Since the device is typically deployed without serial access:
 | URL | Description |
 |-----|-------------|
 | `http://<ip>/log.html` | Live log stream |
-| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature, satellites per constellation (NMEA GSV) |
+| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature, CPU load, satellites per constellation (NMEA GSV) |
 | `http://<ip>/core_dump` | Download crash core dump (if available) |
 | `http://<ip>/ota` | OTA firmware update page |
 
