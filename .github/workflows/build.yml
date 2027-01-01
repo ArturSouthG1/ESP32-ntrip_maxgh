@@ -42,15 +42,14 @@ jobs:
           target: esp32c6
           # merge-bin output is a bare filename so esptool (which runs from
           # build/) writes it as build/ESP32-C6-NTRIP-DUO-merged.bin
-          command: idf.py build && idf.py merge-bin -o ESP32-C6-NTRIP-DUO-merged.bin
+          command: idf.py build && idf.py merge-bin -o ESP32-C6-NTRIP-DUO-merged.bin && riscv32-esp-elf-strip --strip-debug build/esp32-xbee.elf -o build/esp32-xbee-stripped.elf
 
       - name: Collect firmware artifacts
         run: |
           mkdir -p artifacts
           cp build/esp32-xbee.bin               artifacts/ESP32-C6-NTRIP-DUO-ota.bin
           cp build/ESP32-C6-NTRIP-DUO-merged.bin artifacts/
-          cp build/esp32-xbee.elf               artifacts/ESP32-C6-NTRIP-DUO.elf
-          cp build/esp32-xbee.map               artifacts/ESP32-C6-NTRIP-DUO.map
+          cp build/esp32-xbee-stripped.elf      artifacts/ESP32-C6-NTRIP-DUO.elf
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v7
