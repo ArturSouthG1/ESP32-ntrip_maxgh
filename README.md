@@ -128,19 +128,26 @@ Since the device is typically deployed without serial access:
 | URL | Description |
 |-----|-------------|
 | `http://<ip>/log.html` | Live log stream |
-| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature, satellites per constellation (NMEA GSA/GSV) |
+| `http://<ip>/status` | JSON: heap, uptime, reset reason, stream byte counts, CPU temperature, satellites per constellation (NMEA GSV) |
 | `http://<ip>/core_dump` | Download crash core dump (if available) |
 | `http://<ip>/ota` | OTA firmware update page |
 
-Satellite counts shown in the web UI footer (GPS / GLO / BDS / GAL): GPS, BDS
-and GAL are taken from the NMEA GSA sentences of the receiver (satellites used
-in the fix, grouped by NMEA 4.11 System ID or legacy talker). The UM980 base
-configuration does not emit a GSA sentence for GLONASS (System ID 2 is absent
-even though GLONASS satellites are tracked), so GLO is taken from the GLONASS
-GSV sentence `$GLGSV` (satellites in view). The firmware sends `gpgsv com2 1`
-at startup and the base configuration form includes it as well. The parser
-scans the raw UART stream for '$' instead of splitting on newlines, so binary
-RTCM frames mixed into the same stream no longer corrupt or drop sentences.
+Satellite counts shown in the web UI footer (GPS / GLO / BDS / GAL) are the
+number of **unique satellites in view across all frequencies** reported by the
+receiver's NMEA GSV sentences (`$GPGSV`, `$GLGSV`, `$GBGSV`, `$GAGSV`). A
+multi-frequency receiver such as the UM980 emits several GSV groups per
+constellation, one per signal ID, and the "satellites in view" field in each
+group applies only to that frequency. The firmware therefore collects the PRNs
+from all GSV satellite blocks, deduplicates them per constellation (a satellite
+seen on several frequencies is counted once), and drops PRNs that have not been
+seen for 5 seconds. SBAS and QZSS PRNs are not included in these four counts.
+GSA sentences list satellites used in the fix and are kept only as a fallback
+when GSV data is stale; note that GSA may contain at most 12 satellites per
+constellation and therefore can undercount BDS/GAL. The firmware sends
+`gpgsv com2 1` at startup and the base configuration form includes it as well.
+The parser scans the raw UART stream for '$' instead of splitting on newlines,
+so binary RTCM frames mixed into the same stream no longer corrupt or drop
+sentences.
 
 Analyse a core dump:
 
