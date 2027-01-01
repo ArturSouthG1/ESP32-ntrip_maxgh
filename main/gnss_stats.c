@@ -15,10 +15,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "gnss_stats.h"
+
+static const char *TAG = "GNSS_STATS";
 
 static portMUX_TYPE gnss_stats_mux = portMUX_INITIALIZER_UNLOCKED;
 static gnss_sat_counts_t sat_counts = {0};
@@ -90,6 +93,9 @@ void gnss_stats_process_line(const char *line) {
 
     const char *star = strchr(line, '*');
     if (star == NULL) return;
+    /* Temporary diagnostic: dump every raw GSA sentence so the actual
+     * receiver output (System ID / talker / satellite slots) can be seen. */
+    ESP_LOGI(TAG, "GSA_RAW[%d]: %s", nmea_checksum_valid(line, star) ? 1 : 0, line);
     if (!nmea_checksum_valid(line, star)) return;
 
     /* Field indices (comma separated, field 0 is the sentence tag):
