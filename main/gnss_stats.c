@@ -1,14 +1,17 @@
 /*
  * Per-constellation satellite counts.
  *
- * GPS/BDS/GAL come from NMEA GSA sentences ($GNGSA with NMEA 4.11 System ID,
- * or legacy talker-specific $GPGSA/$GAGSA/$BDGSA).
+ * Displayed counts are satellites in view on any tracked frequency, taken
+ * from NMEA GSV sentences ($GPGSV/$GLGSV/$GBGSV/$GAGSV). Multi-frequency
+ * receivers such as the UM980 emit several GSV groups per constellation,
+ * one per signal ID, and each group's "satellites in view" field is only for
+ * that frequency. Every PRN from the GSV satellite blocks is therefore
+ * added to a per-constellation set and deduplicated across messages and
+ * frequencies. PRNs not seen for GSV_STALE_US are dropped.
  *
- * GLONASS: the UM980 in base configuration does not emit a GNGSA sentence
- * with System ID 2 even though it tracks GLONASS satellites. The count for
- * GLO is therefore taken from $GLGSV (satellites in view), enabled by the
- * "gpgsv com2 1" command. If no fresh GLGSV is available, a GSA System ID 2
- * count is used as a fallback.
+ * GSA sentences ($GNGSA with NMEA 4.11 System ID, or legacy talker-specific
+ * $GPGSA/$GAGSA/$BDGSA/$GBGSA) list satellites used in the fix and are kept
+ * only as a fallback when no fresh GSV is available.
  *
  * The receiver interleaves NMEA text with binary RTCM 3 frames, and RTCM
  * payload bytes can contain '\n' / '$'. gnss_stats_process_bytes() scans the
@@ -21,21 +24,23 @@
 #include <stdint.h>
 #include <string.h>
 #include <esp_timer.h>
-#include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "gnss_stats.h"
 
-/* GLGSV is emitted once per second; ignore it if it stops for this long. */
-#define GLGSV_STALE_US (15LL * 1000000LL)
+/* GSV is emitted once per second; drop PRNs that have not been seen for this long. */
+#define GSV_STALE_US (5LL * 1000000LL)
+#define PRN_INDEX_MAX 92
+#define GSV_MAX_FIELDS 24
 
 static portMUX_TYPE gnss_stats_mux = portMUX_INITIALIZER_UNLOCKED;
-static gnss_sat_counts_t sat_counts = {0};
+static gnss_sat_counts_t gsa_counts = {0};
 
-static bool glo_gsv_valid = false;
-static uint8_t glo_gsv_count = 0;
-static int64_t glo_gsv_time_us = 0;
+/* Last time each PRN was reported by a GSV sentence, per constellation
+ * (0=GPS, 1=GLO, 2=BDS, 3=GAL). Indexed by the receiver's PRN/slot number. */
+static int64_t prn_last_seen[4][PRN_INDEX_MAX + 1];
+static int64_t gsv_last_time[4];
 
 /* NMEA line assembler state; only touched from the UART task. */
 static char nmea_line[256];
@@ -156,30 +161,48 @@ static void process_gsa(const char *line, const char *star) {
 
     portENTER_CRITICAL(&gnss_stats_mux);
     switch (system) {
-        case 0: sat_counts.gps = (uint8_t) sat_count; break;
-        case 1: sat_counts.glo = (uint8_t) sat_count; break;
-        case 2: sat_counts.bds = (uint8_t) sat_count; break;
-        case 3: sat_counts.gal = (uint8_t) sat_count; break;
+        case 0: gsa_counts.gps = (uint8_t) sat_count; break;
+        case 1: gsa_counts.glo = (uint8_t) sat_count; break;
+        case 2: gsa_counts.bds = (uint8_t) sat_count; break;
+        case 3: gsa_counts.gal = (uint8_t) sat_count; break;
         default: break;
     }
     portEXIT_CRITICAL(&gnss_stats_mux);
 }
 
-static void process_glgsv(const char *line, const char *star) {
-    /* $GLGSV,<total messages>,<message number>,<satellites in view>,... */
-    const char *field[8];
-    int field_len[8];
-    int field_count = split_fields(line, star, field, field_len, 8);
-    if (field_count <= 3) return;
+/* Only the four displayed constellations are counted. SBAS and QZSS PRNs
+ * are excluded: they are separate augmentations, not part of GPS/GLO/BDS/GAL. */
+static bool prn_valid_for_system(int system, int prn) {
+    switch (system) {
+        case 0: return prn >= 1 && prn <= 32;                                  // GPS
+        case 1: return (prn >= 1 && prn <= 32) || (prn >= 65 && prn <= 92);    // GLO
+        case 2: return prn >= 1 && prn <= 64;                                  // BDS
+        case 3: return prn >= 1 && prn <= 36;                                  // GAL
+        default: return false;
+    }
+}
 
-    uint8_t total = 0;
-    if (!parse_u8_field(field[3], field_len[3], &total)) return;
+static void process_gsv(const char *line, const char *star) {
+    /* $--GSV,<total messages>,<message number>,<satellites in view>,
+     *        <PRN>,<elevation>,<azimuth>,<C/N0>,...[,<signal ID>]
+     * Field 0 is the sentence tag, satellite blocks start at field 4. */
+    int system = system_from_talker(line[1], line[2]);
+    if (system < 0) return;
+
+    const char *field[GSV_MAX_FIELDS];
+    int field_len[GSV_MAX_FIELDS];
+    int field_count = split_fields(line, star, field, field_len, GSV_MAX_FIELDS);
+    if (field_count < 4) return;
 
     int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&gnss_stats_mux);
-    glo_gsv_count = total;
-    glo_gsv_time_us = now_us;
-    glo_gsv_valid = true;
+    for (int i = 4; i + 3 < field_count; i += 4) {
+        uint8_t prn = 0;
+        if (!parse_u8_field(field[i], field_len[i], &prn)) continue;
+        if (!prn_valid_for_system(system, prn)) continue;
+        prn_last_seen[system][prn] = now_us;
+    }
+    gsv_last_time[system] = now_us;
     portEXIT_CRITICAL(&gnss_stats_mux);
 }
 
@@ -193,15 +216,10 @@ void gnss_stats_process_line(const char *line) {
     if (star == NULL) return;
     if (!nmea_checksum_valid(line, star)) return;
 
-    if (line[3] == 'G' && line[4] == 'S' && (line[5] == 'A' || line[5] == 'V')) {
-        ESP_LOGI("GNSS_RAW", "%s", line);
-    }
-
     if (line[3] == 'G' && line[4] == 'S' && line[5] == 'A') {
         process_gsa(line, star);
-    } else if (line[1] == 'G' && line[2] == 'L' &&
-               line[3] == 'G' && line[4] == 'S' && line[5] == 'V') {
-        process_glgsv(line, star);
+    } else if (line[3] == 'G' && line[4] == 'S' && line[5] == 'V') {
+        process_gsv(line, star);
     }
 }
 
@@ -242,9 +260,28 @@ void gnss_stats_get(gnss_sat_counts_t *out) {
     if (out == NULL) return;
     int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&gnss_stats_mux);
-    *out = sat_counts;
-    if (glo_gsv_valid && (now_us - glo_gsv_time_us) <= GLGSV_STALE_US) {
-        out->glo = glo_gsv_count;
+    *out = gsa_counts;
+    for (int system = 0; system < 4; system++) {
+        if (gsv_last_time[system] == 0 ||
+            (now_us - gsv_last_time[system]) > GSV_STALE_US) {
+            continue;
+        }
+
+        int count = 0;
+        for (int prn = 1; prn <= PRN_INDEX_MAX; prn++) {
+            int64_t seen = prn_last_seen[system][prn];
+            if (seen != 0 && (now_us - seen) <= GSV_STALE_US &&
+                prn_valid_for_system(system, prn)) {
+                count++;
+            }
+        }
+        switch (system) {
+            case 0: out->gps = (uint8_t) count; break;
+            case 1: out->glo = (uint8_t) count; break;
+            case 2: out->bds = (uint8_t) count; break;
+            case 3: out->gal = (uint8_t) count; break;
+            default: break;
+        }
     }
     portEXIT_CRITICAL(&gnss_stats_mux);
 }

@@ -223,7 +223,7 @@ static void uart_task(void *ctx) {
             continue;
         }
 
-        /* Satellite counts from NMEA GSA sentences; scan raw bytes because
+        /* Satellite counts from NMEA GSV (GSA fallback); scan raw bytes because
          * binary RTCM frames in the same stream contain '\n' and '$'. */
         gnss_stats_process_bytes(buffer, (size_t) len);
 

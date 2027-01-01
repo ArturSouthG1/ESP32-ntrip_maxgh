@@ -1086,7 +1086,7 @@ static esp_err_t status_get_handler(httpd_req_t *req) {
         cJSON_AddNumberToObject(rate, "out", values.rate_out);
     }
 
-    // Satellites used in fix (from NMEA GSA)
+    // Satellites in view, unique PRNs across all frequencies (NMEA GSV)
     gnss_sat_counts_t sat_counts;
     gnss_stats_get(&sat_counts);
     cJSON *satellites = cJSON_AddObjectToObject(root, "satellites");
