@@ -95,7 +95,11 @@ static void mode_query_task(void *ctx) {
     vTaskDelay(pdMS_TO_TICKS(10000));
     char command[] = "MODE\r\n";
     uart_write(command, sizeof(command) - 1);
-    ESP_LOGI(TAG, "Sent MODE query over UART after startup delay");
+    /* Enable GSV output on the UM980; GLGSV is the only NMEA source of
+     * GLONASS satellite counts because its GSA omits System ID 2. */
+    char gsv_command[] = "gpgsv com2 1\r\n";
+    uart_write(gsv_command, sizeof(gsv_command) - 1);
+    ESP_LOGI(TAG, "Sent MODE query and GSV enable over UART after startup delay");
     vTaskDelete(NULL);
 }
 
