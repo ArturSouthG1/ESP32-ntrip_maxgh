@@ -841,6 +841,10 @@ static esp_err_t config_post_handler(httpd_req_t *req) {
     buffer[ret] = '\0';
 
     cJSON *root = cJSON_Parse(buffer);
+    if (root == NULL) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+        return ESP_FAIL;
+    }
 
     int config_item_count;
     const config_item_t *config_items = config_items_get(&config_item_count);
@@ -870,17 +874,22 @@ static esp_err_t config_post_handler(httpd_req_t *req) {
             } else if (item.type == CONFIG_ITEM_TYPE_BLOB) {
                 err = config_set_blob(item.key, entry->valuestring, length);
             } else if (item.type == CONFIG_ITEM_TYPE_COLOR) {
-                bool is_black = strcmp(entry->valuestring, "#000000") == 0;
-                config_color_t color;
-                color.rgba = strtoul(entry->valuestring + 1, NULL, 16) << 8u;
-
-                if (!is_black && color.rgba == 0) {
+                if (!cJSON_IsString(entry) || entry->valuestring == NULL ||
+                    entry->valuestring[0] != '#' || strlen(entry->valuestring) != 7) {
                     err = ESP_ERR_INVALID_ARG;
                 } else {
-                    // Set alpha to default
-                    if (!is_black) color.values.alpha = item.def.color.values.alpha;
+                    bool is_black = strcmp(entry->valuestring, "#000000") == 0;
+                    config_color_t color;
+                    color.rgba = strtoul(entry->valuestring + 1, NULL, 16) << 8u;
 
-                    err = config_set_color(item.key, color);
+                    if (!is_black && color.rgba == 0) {
+                        err = ESP_ERR_INVALID_ARG;
+                    } else {
+                        // Set alpha to default
+                        if (!is_black) color.values.alpha = item.def.color.values.alpha;
+
+                        err = config_set_color(item.key, color);
+                    }
                 }
             } else if (item.type == CONFIG_ITEM_TYPE_IP) {
                 uint8_t a[4];
@@ -888,12 +897,35 @@ static esp_err_t config_post_handler(httpd_req_t *req) {
                 if (!cJSON_IsArray(entry) || cJSON_GetArraySize(entry) != 4) {
                     err = ESP_ERR_INVALID_ARG;
                 } else {
+                    bool valid = true;
                     for (int b = 0; b < 4; b++) {
-                        a[b] = (uint8_t) strtoul(cJSON_GetArrayItem(entry, b)->valuestring, NULL, 10);
+                        cJSON *part = cJSON_GetArrayItem(entry, b);
+                        long value = -1;
+
+                        if (cJSON_IsString(part) && part->valuestring != NULL) {
+                            char *end = NULL;
+                            value = strtol(part->valuestring, &end, 10);
+                            if (end == part->valuestring || *end != '\0') value = -1;
+                        } else if (cJSON_IsNumber(part)) {
+                            value = (long) part->valuedouble;
+                        }
+
+                        if (value < 0 || value > 255) {
+                            valid = false;
+                            break;
+                        }
+                        a[b] = (uint8_t) value;
                     }
-                    uint32_t ip = esp_netif_htonl(esp_netif_ip4_makeu32(a[0], a[1], a[2], a[3]));
-                    err = config_set_u32(item.key, ip);
+
+                    if (!valid) {
+                        err = ESP_ERR_INVALID_ARG;
+                    } else {
+                        uint32_t ip = esp_netif_htonl(esp_netif_ip4_makeu32(a[0], a[1], a[2], a[3]));
+                        err = config_set_u32(item.key, ip);
+                    }
                 }
+            } else if (!cJSON_IsString(entry) || entry->valuestring == NULL) {
+                err = ESP_ERR_INVALID_ARG;
             } else {
                 bool is_zero = strcmp(entry->valuestring, "0") == 0 || strcmp(entry->valuestring, "0.0") == 0;
                 int64_t int64 = strtol(entry->valuestring, NULL, 10);
