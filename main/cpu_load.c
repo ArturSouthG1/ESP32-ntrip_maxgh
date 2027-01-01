@@ -11,11 +11,17 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/idf_additions.h>
 #include <esp_err.h>
 #include <esp_timer.h>
 
 #include "cpu_load.h"
 #include "tasks.h"
+
+#if !defined(CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS) || \
+    !defined(CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER)
+#error "CPU load requires CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y and CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER=y"
+#endif
 
 #define CPU_LOAD_PERIOD_MS 1000
 #define CPU_LOAD_TASK_STACK 3072
@@ -31,13 +37,13 @@ static void cpu_load_task(void *ctx)
 
     TickType_t last_wake = xTaskGetTickCount();
     int64_t prev_time_us = esp_timer_get_time();
-    uint32_t prev_idle = (uint32_t)ulTaskGetIdleRunTimeCounter();
+    uint32_t prev_idle = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(0);
 
     while (true) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(CPU_LOAD_PERIOD_MS));
 
         int64_t now_us = esp_timer_get_time();
-        uint32_t idle_now = (uint32_t)ulTaskGetIdleRunTimeCounter();
+        uint32_t idle_now = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(0);
 
         uint64_t elapsed_us = (uint64_t)(now_us - prev_time_us);
         uint32_t idle_delta = idle_now - prev_idle; // unsigned wrap-safe difference
