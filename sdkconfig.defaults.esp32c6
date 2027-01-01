@@ -22,7 +22,7 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
 # Telegram temperature alerts verify api.telegram.org against the CA certificates
-# embedded from main/telegram_ca.pem, so the default certificate bundle is not needed.
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y
+# embedded from main/telegram_ca.pem, so the built-in certificate bundle is disabled.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n
 
 CONFIG_LWIP_LOCAL_HOSTNAME="esp32xbee"
