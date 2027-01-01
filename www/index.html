@@ -307,13 +307,9 @@
                     // Heap
                     deviceHeapText.text(Math.round(data.heap.free / data.heap.total * 100) + "% free");
 
-                    // CPU temperature (highlighted when above the alert threshold)
+                    // CPU temperature
                     if (typeof data.chip_temp_c === 'number') {
-                        var cpuTemp = data.chip_temp_c;
-                        var cpuTempThreshold = data.chip_temp_threshold_c || 40;
-                        deviceCpuTempText.text(cpuTemp.toFixed(1) + '\u00b0C');
-                        deviceCpuTempText.css('color', cpuTemp > cpuTempThreshold ? '#ffc107' : '');
-                        deviceCpuTempText.prop('title', 'Alert threshold: ' + cpuTempThreshold + '\u00b0C');
+                        deviceCpuTempText.text(data.chip_temp_c.toFixed(1) + '\u00b0C');
                     } else {
                         deviceCpuTempText.text('n/a');
                     }
