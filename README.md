@@ -160,9 +160,10 @@ reset. A failed delivery (no WiFi yet, Telegram unreachable, clock not yet synce
 retried every 15 seconds. After boot a startup message with the current temperature
 is sent once, to confirm that alerts work.
 
-The firmware starts SNTP (`pool.ntp.org`, `time.google.com`, `time.cloudflare.com`)
-because HTTPS to `api.telegram.org` is verified against the embedded GoDaddy CA
-certificates (`main/telegram_ca.pem`) and therefore requires a valid system clock.
+The firmware starts SNTP (`pool.ntp.org`) after Wi-Fi connects because HTTPS to
+`api.telegram.org` is verified against the embedded GoDaddy CA certificates
+(`main/telegram_ca.pem`) and therefore requires a valid system clock. Telegram
+messages are only sent after the clock has synchronised.
 
 Settings live in `idf.py menuconfig` -> **Telegram temperature alerts**:
 
