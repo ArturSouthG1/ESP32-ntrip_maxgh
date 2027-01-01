@@ -11,8 +11,9 @@
  *  - a startup message is sent once after boot (CONFIG_TELEGRAM_STARTUP_MESSAGE).
  *
  * HTTPS to api.telegram.org is verified against the embedded GoDaddy CA chain,
- * so the system clock must be valid before the first request: SNTP is started
- * here and requests are only attempted after the time has been synchronised.
+ * so the system clock must be valid before the first request. main.c starts SNTP
+ * (pool.ntp.org) after Wi-Fi connects; requests are only attempted after the
+ * clock has been synchronised.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +29,6 @@
 #include "esp_err.h"
 #include "esp_timer.h"
 #include "esp_system.h"
-#include "esp_sntp.h"
 #include "esp_http_client.h"
 #include "cJSON.h"
 
@@ -59,33 +59,8 @@ typedef struct {
 /* Runtime chat ID: CONFIG_TELEGRAM_CHAT_ID if set, otherwise discovered from getUpdates. */
 static char s_chat_id[32] = CONFIG_TELEGRAM_CHAT_ID;
 
-static volatile bool s_time_synced = false;
-
-static void telegram_time_sync_cb(struct timeval *tv)
-{
-    (void) tv;
-    s_time_synced = true;
-}
-
-static void telegram_time_init(void)
-{
-    /* Moscow time (UTC+3, no DST) for readable timestamps and hourly schedule. */
-    setenv("TZ", "MSK-3", 1);
-    tzset();
-
-    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
-    esp_sntp_setservername(0, "pool.ntp.org");
-    esp_sntp_setservername(1, "time.google.com");
-    esp_sntp_setservername(2, "time.cloudflare.com");
-    esp_sntp_set_time_sync_notification_cb(telegram_time_sync_cb);
-    esp_sntp_init();
-}
-
 static bool telegram_time_valid(void)
 {
-    if (s_time_synced) {
-        return true;
-    }
     return time(NULL) > TELEGRAM_VALID_EPOCH;
 }
 
@@ -420,8 +395,6 @@ void telegram_alert_init(void)
         ESP_LOGE(TAG, "Temperature sensor unavailable: %s", esp_err_to_name(err));
         return;
     }
-
-    telegram_time_init();
 
     /* TLS handshake with the embedded CA chain needs extra stack. */
     BaseType_t created = xTaskCreate(telegram_alert_task, "telegram_alert", 12288, NULL, TASK_PRIORITY_STATS, NULL);
