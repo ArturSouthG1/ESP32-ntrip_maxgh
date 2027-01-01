@@ -158,7 +158,7 @@ Settings live in `idf.py menuconfig` -> **Telegram temperature alerts**:
 | Option | Default | Description |
 |--------|---------|-------------|
 | `CONFIG_TELEGRAM_BOT_TOKEN` | bot token | Token from @BotFather |
-| `CONFIG_TELEGRAM_CHAT_ID` | empty | Target chat; empty = auto-detect from the latest message sent to the bot |
+| `CONFIG_TELEGRAM_CHAT_ID` | `-1001820304920` | Target chat/channel (`https://t.me/A09348318chanel`); empty = auto-detect from the latest message sent to the bot |
 | `CONFIG_TELEGRAM_TEMP_THRESHOLD_C` | 40 | Alert threshold, °C |
 | `CONFIG_TELEGRAM_ALERT_INTERVAL_SEC` | 3600 | Repeat interval while over threshold (1 hour) |
 | `CONFIG_TELEGRAM_TEMP_POLL_SEC` | 600 | Sensor poll period, s (10 minutes) |
