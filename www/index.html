@@ -318,7 +318,7 @@
                         deviceCpuTempText.text('n/a');
                     }
 
-                    // Satellites used in fix (NMEA GSA)
+                    // Satellites per constellation (RTCM MSM satellite masks)
                     if (data.satellites) {
                         deviceSatStatsText.text("GPS " + data.satellites.gps +
                             " / GLO " + data.satellites.glo +
