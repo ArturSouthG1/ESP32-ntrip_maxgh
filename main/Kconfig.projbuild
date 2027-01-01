@@ -20,25 +20,30 @@ menu "Telegram temperature alerts"
     config TELEGRAM_TEMP_THRESHOLD_C
         int "CPU temperature threshold (C)"
         range -10 80
-        default 40
+        default 50
         help
-            Send a Telegram alert when the on-chip temperature sensor reads
-            above this value (degrees Celsius).
-
-    config TELEGRAM_ALERT_INTERVAL_SEC
-        int "Repeat alert interval while over threshold (s)"
-        range 60 86400
-        default 3600
-        help
-            While the temperature stays above the threshold the alert is
-            repeated every this many seconds (default 3600 = every hour).
+            Telegram alert threshold in degrees Celsius. A message is sent
+            immediately when the CPU temperature rises above this value,
+            another message is sent immediately when it drops back to or
+            below it, and while the temperature stays above the threshold an
+            extra message is sent every full hour (HH:00).
 
     config TELEGRAM_TEMP_POLL_SEC
         int "Temperature sensor poll period (s)"
         range 10 3600
-        default 600
+        default 30
         help
             How often the temperature sensor is read by the background
-            alert task (default 600 = every 10 minutes).
+            alert task (default 30 = every 30 seconds), so threshold crossing
+            alerts are sent promptly. The sensor is read on demand by /status
+            as well.
+
+    config TELEGRAM_STARTUP_MESSAGE
+        bool "Send a message when the firmware starts"
+        default y
+        help
+            Send one Telegram message with the current CPU temperature when
+            the device boots (retried until Wi-Fi and SNTP are ready). Useful
+            to confirm that alerts are delivered.
 
 endmenu

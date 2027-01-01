@@ -1,16 +1,25 @@
 /*
- * CPU over-temperature alerts via the Telegram Bot API.
+ * CPU temperature alerts via the Telegram Bot API.
  *
- * While the on-chip temperature sensor reads above CONFIG_TELEGRAM_TEMP_THRESHOLD_C,
- * a message is sent to the configured Telegram chat as soon as the threshold is
- * crossed and then repeated every CONFIG_TELEGRAM_ALERT_INTERVAL_SEC seconds
- * (one hour by default). When the temperature drops back below the threshold
- * the cycle is reset.
+ * Behaviour (threshold CONFIG_TELEGRAM_TEMP_THRESHOLD_C, default 50 C):
+ *  - the sensor is checked every CONFIG_TELEGRAM_TEMP_POLL_SEC seconds;
+ *  - as soon as the temperature rises above the threshold an alert is sent;
+ *  - while it stays above the threshold an extra alert is sent at the start of
+ *    every full hour (1:00, 2:00, ...);
+ *  - as soon as it drops back to or below the threshold a "normal" alert is
+ *    sent, and the cycle is reset;
+ *  - a startup message is sent once after boot (CONFIG_TELEGRAM_STARTUP_MESSAGE).
+ *
+ * HTTPS to api.telegram.org is verified against the embedded GoDaddy CA chain,
+ * so the system clock must be valid before the first request: SNTP is started
+ * here and requests are only attempted after the time has been synchronised.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <time.h>
+#include <sys/time.h>
 
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
@@ -19,6 +28,7 @@
 #include "esp_err.h"
 #include "esp_timer.h"
 #include "esp_system.h"
+#include "esp_sntp.h"
 #include "esp_http_client.h"
 #include "cJSON.h"
 
@@ -28,6 +38,12 @@
 
 /* Buffer for getUpdates responses (only the last message is requested). */
 #define TELEGRAM_UPDATES_BUF_SIZE 1024
+/* Retry interval for a pending message (no WiFi, Telegram unreachable, ...). */
+#define TELEGRAM_RETRY_INTERVAL_US (15LL * 1000000LL)
+/* Task tick while waiting for the next poll/hour boundary. */
+#define TELEGRAM_LOOP_INTERVAL_MS 1000
+/* Epoch after which the clock is considered valid (2023-11-14). */
+#define TELEGRAM_VALID_EPOCH 1700000000L
 
 static const char *TAG = "TELEGRAM";
 
@@ -42,6 +58,36 @@ typedef struct {
 
 /* Runtime chat ID: CONFIG_TELEGRAM_CHAT_ID if set, otherwise discovered from getUpdates. */
 static char s_chat_id[32] = CONFIG_TELEGRAM_CHAT_ID;
+
+static volatile bool s_time_synced = false;
+
+static void telegram_time_sync_cb(struct timeval *tv)
+{
+    (void) tv;
+    s_time_synced = true;
+}
+
+static void telegram_time_init(void)
+{
+    /* Moscow time (UTC+3, no DST) for readable timestamps and hourly schedule. */
+    setenv("TZ", "MSK-3", 1);
+    tzset();
+
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0, "pool.ntp.org");
+    esp_sntp_setservername(1, "time.google.com");
+    esp_sntp_setservername(2, "time.cloudflare.com");
+    esp_sntp_set_time_sync_notification_cb(telegram_time_sync_cb);
+    esp_sntp_init();
+}
+
+static bool telegram_time_valid(void)
+{
+    if (s_time_synced) {
+        return true;
+    }
+    return time(NULL) > TELEGRAM_VALID_EPOCH;
+}
 
 static esp_err_t telegram_http_event_handler(esp_http_client_event_t *evt)
 {
@@ -176,7 +222,7 @@ static esp_err_t telegram_send_message(const char *text)
     }
 
     /* Text is built by this file (ASCII, no quotes/backslashes), so no JSON escaping is needed. */
-    char payload[512];
+    char payload[768];
     int n = snprintf(payload, sizeof(payload), "{\"chat_id\":\"%s\",\"text\":\"%s\"}", chat_id, text);
     if (n <= 0 || n >= (int) sizeof(payload)) {
         return ESP_ERR_INVALID_SIZE;
@@ -188,51 +234,177 @@ static esp_err_t telegram_send_message(const char *text)
     return telegram_http_request("sendMessage", payload, &resp);
 }
 
+typedef enum {
+    ALERT_STARTUP = 0,
+    ALERT_RISE,
+    ALERT_FALL,
+    ALERT_HOURLY,
+} alert_kind_t;
+
+static void telegram_build_text(char *text, size_t size, alert_kind_t kind, float temp,
+                                bool have_temp, const struct tm *tm)
+{
+    const int threshold = CONFIG_TELEGRAM_TEMP_THRESHOLD_C;
+    const unsigned long heap = (unsigned long) esp_get_free_heap_size();
+    const unsigned long uptime = (unsigned long) (esp_timer_get_time() / 1000000LL);
+    char when[40] = "unsynced";
+    if (tm != NULL) {
+        strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", tm);
+   }
+    const float shown = have_temp ? temp : 0.0f;
+
+    switch (kind) {
+        case ALERT_STARTUP:
+            snprintf(text, size,
+                     "ESP32 NTRIP Duo started: CPU %.1f C (threshold %d C), heap %lu B free, uptime %lu s, %s MSK",
+                     shown, threshold, heap, uptime, when);
+            break;
+        case ALERT_RISE:
+            snprintf(text, size,
+                     "CPU TEMP HIGH: %.1f C > %d C, heap %lu B free, uptime %lu s, %s MSK",
+                     shown, threshold, heap, uptime, when);
+            break;
+        case ALERT_FALL:
+            snprintf(text, size,
+                     "CPU TEMP NORMAL: %.1f C <= %d C, heap %lu B free, uptime %lu s, %s MSK",
+                     shown, threshold, heap, uptime, when);
+            break;
+        case ALERT_HOURLY:
+        default:
+            snprintf(text, size,
+                     "CPU TEMP HIGH (hourly): %.1f C > %d C, heap %lu B free, uptime %lu s, %s MSK",
+                     shown, threshold, heap, uptime, when);
+            break;
+    }
+}
+
+static int telegram_hour_key(const struct tm *tm)
+{
+    return (tm->tm_year + 1900) * 100000 + (tm->tm_yday + 1) * 100 + tm->tm_hour;
+}
+
 static void telegram_alert_task(void *ctx)
 {
+    (void) ctx;
     const float threshold = (float) CONFIG_TELEGRAM_TEMP_THRESHOLD_C;
-    const int64_t interval_us = (int64_t) CONFIG_TELEGRAM_ALERT_INTERVAL_SEC * 1000000LL;
+    const int64_t poll_us = (int64_t) CONFIG_TELEGRAM_TEMP_POLL_SEC * 1000000LL;
 
-    bool over_threshold = false;
-    int64_t next_attempt_us = 0;
+    bool above = false;
+    bool have_temp = false;
+    float last_temp = 0.0f;
+
+#ifdef CONFIG_TELEGRAM_STARTUP_MESSAGE
+    bool startup_pending = true;
+#else
+    bool startup_pending = false;
+#endif
+    bool rise_pending = false;
+    bool fall_pending = false;
+    bool hourly_pending = false;
+
+    int64_t next_poll_us = 0;
+    int64_t next_send_us = 0;
+    int last_hour_key = -1;
+    bool warned_waiting_time = false;
+    bool warned_waiting_temp = false;
 
     while (true) {
-        float temp = 0.0f;
-        esp_err_t err = cpu_temp_read(&temp);
-        if (err == ESP_OK) {
-            int64_t now = esp_timer_get_time();
-            if (temp > threshold) {
-                if (!over_threshold) {
-                    ESP_LOGW(TAG, "CPU temperature %.1f C is above %.0f C", temp, threshold);
-                    over_threshold = true;
-                    next_attempt_us = now;
-                }
-                if (now >= next_attempt_us) {
-                    char text[192];
-                    snprintf(text, sizeof(text),
-                             "ESP32 NTRIP Duo: CPU temperature %.1f C (threshold %d C), heap %lu B free, uptime %lu s",
-                             temp, CONFIG_TELEGRAM_TEMP_THRESHOLD_C,
-                             (unsigned long) esp_get_free_heap_size(),
-                             (unsigned long) (now / 1000000LL));
-                    if (telegram_send_message(text) == ESP_OK) {
-                        ESP_LOGI(TAG, "Telegram alert sent (CPU %.1f C)", temp);
-                        next_attempt_us = now + interval_us;
-                    } else {
-                        ESP_LOGW(TAG, "Telegram alert failed, retrying on next poll (%d s)",
-                                 CONFIG_TELEGRAM_TEMP_POLL_SEC);
-                        next_attempt_us = now;
+        int64_t now_us = esp_timer_get_time();
+
+        /* Poll the temperature sensor. */
+        if (now_us >= next_poll_us) {
+            next_poll_us = now_us + poll_us;
+            float temp = 0.0f;
+            esp_err_t err = cpu_temp_read(&temp);
+            if (err == ESP_OK) {
+                last_temp = temp;
+                have_temp = true;
+                if (temp > threshold) {
+                    if (!above) {
+                        above = true;
+                        fall_pending = false;
+                        hourly_pending = false;
+                        rise_pending = true;
+                        last_hour_key = -1;
+                        ESP_LOGW(TAG, "CPU temperature %.1f C is above %.0f C", temp, threshold);
                     }
+                } else if (above) {
+                    above = false;
+                    rise_pending = false;
+                    hourly_pending = false;
+                    fall_pending = true;
+                    ESP_LOGI(TAG, "CPU temperature %.1f C is back to normal (threshold %.0f C)", temp, threshold);
                 }
-            } else if (over_threshold) {
-                ESP_LOGI(TAG, "CPU temperature %.1f C is back to normal", temp);
-                over_threshold = false;
-                next_attempt_us = 0;
+            } else {
+                ESP_LOGW(TAG, "CPU temperature read failed: %s", esp_err_to_name(err));
             }
-        } else {
-            ESP_LOGW(TAG, "CPU temperature read failed: %s", esp_err_to_name(err));
         }
 
-        vTaskDelay(pdMS_TO_TICKS(CONFIG_TELEGRAM_TEMP_POLL_SEC * 1000));
+        /* Time and hourly schedule. */
+        struct tm tm_now;
+        bool have_tm = false;
+        bool time_ok = telegram_time_valid();
+        if (time_ok) {
+            time_t now_epoch = time(NULL);
+            if (localtime_r(&now_epoch, &tm_now) != NULL) {
+                have_tm = true;
+            }
+            if (above) {
+                int hour_key = have_tm ? telegram_hour_key(&tm_now) : -1;
+                if (last_hour_key < 0) {
+                    /* Just crossed above the threshold: next hourly alert at the next full hour. */
+                    last_hour_key = hour_key;
+                } else if (hour_key >= 0 && hour_key != last_hour_key) {
+                    last_hour_key = hour_key;
+                    hourly_pending = true;
+                    ESP_LOGI(TAG, "Hourly temperature alert due");
+                }
+            }
+            warned_waiting_time = false;
+        } else if (!warned_waiting_time) {
+            ESP_LOGI(TAG, "Waiting for SNTP time sync before sending Telegram messages");
+            warned_waiting_time = true;
+        }
+
+        /* Send one pending message. */
+        bool any_pending = startup_pending || rise_pending || fall_pending || hourly_pending;
+        if (any_pending && time_ok && have_temp) {
+            if (now_us >= next_send_us) {
+                alert_kind_t kind = ALERT_STARTUP;
+                if (startup_pending) {
+                    kind = ALERT_STARTUP;
+                } else if (rise_pending) {
+                    kind = ALERT_RISE;
+                } else if (fall_pending) {
+                    kind = ALERT_FALL;
+                } else {
+                    kind = ALERT_HOURLY;
+                }
+
+                char text[320];
+                telegram_build_text(text, sizeof(text), kind, last_temp, have_temp,
+                                    have_tm ? &tm_now : NULL);
+                if (telegram_send_message(text) == ESP_OK) {
+                    ESP_LOGI(TAG, "Telegram message sent (kind=%d, CPU %.1f C)", (int) kind, last_temp);
+                    switch (kind) {
+                        case ALERT_STARTUP: startup_pending = false; break;
+                        case ALERT_RISE: rise_pending = false; break;
+                        case ALERT_FALL: fall_pending = false; break;
+                        case ALERT_HOURLY: hourly_pending = false; break;
+                    }
+                    next_send_us = 0;
+                } else {
+                    ESP_LOGW(TAG, "Telegram message failed, retrying in %d s",
+                             (int) (TELEGRAM_RETRY_INTERVAL_US / 1000000LL));
+                    next_send_us = now_us + TELEGRAM_RETRY_INTERVAL_US;
+                }
+            }
+        } else if (any_pending && time_ok && !have_temp && !warned_waiting_temp) {
+            ESP_LOGW(TAG, "No temperature reading yet, Telegram messages postponed");
+            warned_waiting_temp = true;
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(TELEGRAM_LOOP_INTERVAL_MS));
     }
 }
 
@@ -249,12 +421,15 @@ void telegram_alert_init(void)
         return;
     }
 
-    BaseType_t created = xTaskCreate(telegram_alert_task, "telegram_alert", 8192, NULL, TASK_PRIORITY_STATS, NULL);
+    telegram_time_init();
+
+    /* TLS handshake with the embedded CA chain needs extra stack. */
+    BaseType_t created = xTaskCreate(telegram_alert_task, "telegram_alert", 12288, NULL, TASK_PRIORITY_STATS, NULL);
     if (created != pdPASS) {
         ESP_LOGE(TAG, "Could not create telegram_alert task");
         return;
     }
 
-    ESP_LOGI(TAG, "Alerts enabled: threshold %d C, repeat every %d s",
-             CONFIG_TELEGRAM_TEMP_THRESHOLD_C, CONFIG_TELEGRAM_ALERT_INTERVAL_SEC);
+    ESP_LOGI(TAG, "Alerts enabled: threshold %d C, poll %d s, hourly while above threshold",
+             CONFIG_TELEGRAM_TEMP_THRESHOLD_C, CONFIG_TELEGRAM_TEMP_POLL_SEC);
 }
