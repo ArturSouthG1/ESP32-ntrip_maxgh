@@ -25,4 +25,8 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # embedded from main/telegram_ca.pem, so the built-in certificate bundle is disabled.
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n
 
+# SNTP for the system clock (needed for TLS certificate validity and hourly alerts).
+CONFIG_LWIP_SNTP_MAX_SERVERS=3
+CONFIG_LWIP_SNTP_UPDATE_DELAY=3600000
+
 CONFIG_LWIP_LOCAL_HOSTNAME="esp32xbee"
