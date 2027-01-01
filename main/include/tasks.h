@@ -7,6 +7,7 @@
 #define TASK_PRIORITY_STATS 0
 #define TASK_PRIORITY_INTERFACE 5
 #define TASK_PRIORITY_UART 10
-#define TASK_PRIORITY_MAX 100
+/* Must stay below configMAX_PRIORITIES (ESP-IDF default 25). */
+#define TASK_PRIORITY_MAX 24
 
 #endif //ESP32_XBEE_TASKS_H
