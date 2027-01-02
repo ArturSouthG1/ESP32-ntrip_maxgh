@@ -604,7 +604,7 @@ static esp_err_t www_upload_post_handler(httpd_req_t *req) {
         return ESP_FAIL;
     }
 
-    char name[64];
+    char name[32];
     if (httpd_query_key_value(query, "name", name, sizeof(name)) != ESP_OK) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing name");
         return ESP_FAIL;
@@ -621,8 +621,12 @@ static esp_err_t www_upload_post_handler(httpd_req_t *req) {
         expected_sha[0] = '\0';
     }
 
-    char path[FILE_PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s", WWW_PARTITION_PATH, name);
+    char path[FILE_PATH_MAX + 8];
+    int path_len = snprintf(path, sizeof(path), "%s/%s", WWW_PARTITION_PATH, name);
+    if (path_len < 0 || (size_t)path_len >= sizeof(path)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid name");
+        return ESP_FAIL;
+    }
 
     if (req->content_len <= 0 || req->content_len > 512 * 1024) {
         httpd_resp_send_err(req, HTTPD_413_CONTENT_TOO_LARGE, "File too large");
