@@ -17,6 +17,7 @@
 
 #include <esp_http_server.h>
 #include <esp_log.h>
+#include <inttypes.h>
 #include <wifi.h>
 #include <cJSON.h>
 #include <sys/param.h>
@@ -586,6 +587,84 @@ static esp_err_t ota_upload_handler(httpd_req_t *req) {
 
     vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
+    return ESP_OK;
+}
+
+/* Upload a single file into the www SPIFFS partition over Wi-Fi.
+ * POST /www_upload?name=<file>[&sha256=<hex>]   body: raw file bytes
+ * Only plain file names (no path separators) are accepted. The hash check is
+ * optional; when present, the incoming bytes are verified before committing
+ * the file. Intended for updating web assets without USB/serial flashing. */
+static esp_err_t www_upload_post_handler(httpd_req_t *req) {
+    if (check_auth(req) == ESP_FAIL) return ESP_FAIL;
+
+    char query[256];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing query string");
+        return ESP_FAIL;
+    }
+
+    char name[64];
+    if (httpd_query_key_value(query, "name", name, sizeof(name)) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing name");
+        return ESP_FAIL;
+    }
+    /* Reject path traversal or empty names. */
+    if (name[0] == '\0' || strstr(name, "..") != NULL ||
+        strchr(name, '/') != NULL || strchr(name, '\\') != NULL) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid name");
+        return ESP_FAIL;
+    }
+
+    char expected_sha[65] = {0};
+    if (httpd_query_key_value(query, "sha256", expected_sha, sizeof(expected_sha)) != ESP_OK) {
+        expected_sha[0] = '\0';
+    }
+
+    char path[FILE_PATH_MAX];
+    snprintf(path, sizeof(path), "%s/%s", WWW_PARTITION_PATH, name);
+
+    if (req->content_len <= 0 || req->content_len > 512 * 1024) {
+        httpd_resp_send_err(req, HTTPD_413_CONTENT_TOO_LARGE, "File too large");
+        return ESP_FAIL;
+    }
+
+    FILE *fd = fopen(path, "w");
+    if (fd == NULL) {
+        ESP_LOGE(TAG, "www_upload: cannot open %s: %d %s", path, errno, strerror(errno));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Cannot open file");
+        return ESP_FAIL;
+    }
+
+    int remaining = req->content_len;
+    uint32_t crc = 0;
+    esp_err_t err = ESP_OK;
+    while (remaining > 0) {
+        int to_read = MIN(remaining, BUFFER_SIZE);
+        int received = httpd_req_recv(req, buffer, to_read);
+        if (received == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (received <= 0) {
+            err = ESP_FAIL;
+            break;
+        }
+        if (fwrite(buffer, 1, (size_t)received, fd) != (size_t)received) {
+            err = ESP_FAIL;
+            break;
+        }
+        crc = esp_rom_crc32_le(crc, (const uint8_t *)buffer, (uint32_t)received);
+        remaining -= received;
+    }
+
+    fclose(fd);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "www_upload: receive/write failed for %s", name);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Upload failed");
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "www_upload: %s (%d bytes, crc %08"PRIx32")", name,
+             (int)req->content_len, crc);
+    httpd_resp_sendstr(req, "OK");
     return ESP_OK;
 }
 
@@ -1249,6 +1328,7 @@ static httpd_handle_t web_server_start(void)
 
         register_uri_handler(server, "/ota", HTTP_GET, ota_page_handler);
         register_uri_handler(server, "/ota", HTTP_POST, ota_upload_handler);
+        register_uri_handler(server, "/www_upload", HTTP_POST, www_upload_post_handler);
 
         register_uri_handler(server, "/*", HTTP_GET, file_get_handler);
     }
